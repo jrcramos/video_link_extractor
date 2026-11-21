@@ -555,7 +555,8 @@
     if (request.action === 'x3Detect') {
       if (fromTab >= 0 && Array.isArray(request.items)) {
         const frameUrl = httpUrl(request.frameUrl) || (sender.tab && sender.tab.url) || '';
-        loadState(fromTab).then((st) => {
+        // (background.js ifScanAllowed: nothing from a site the ⚙ settings say not to scan)
+        (typeof ifScanAllowed === 'function' ? ifScanAllowed : (t, fn) => fn())(fromTab, () => loadState(fromTab).then((st) => {
           const page = pageOf(fromTab, st, sender.tab && sender.tab.url);
           let changed = false;
           request.items.slice(0, 100).forEach((item) => {
@@ -564,7 +565,7 @@
             try { if (handler(fromTab, item, page, frameUrl)) changed = true; } catch (e) {}
           });
           if (changed) saveState(fromTab);
-        });
+        }));
       }
       sendResponse({ ok: true });
       return false;

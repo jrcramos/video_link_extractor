@@ -1,4 +1,4 @@
-# Video Link Extractor Pro (v5.9)
+# Video Link Extractor Pro (v6.0)
 
 A powerful browser extension for **Chromium-based browsers** (Chrome, Edge, Brave, Opera, Vivaldi, etc.) that automatically sniffs, captures, previews, and exports streaming video and audio links from any webpage.
 
@@ -58,6 +58,7 @@ The **⚙** button next to the sort selector opens the settings. They are kept i
 | **▶ Play opens** | **In the popup** (default): plays on the card, as before. **In a new tab**: the Play button becomes **▶ Play ↗** and opens a player tab next to the page, with the same player (hls.js for HLS, the browser for files) and the link's Referer. Each player tab keeps its own Referer, so pressing Play on something else (in the popup or another tab) never changes what a tab that is still playing sends. |
 | **📱 Mobile scan** | **⚡ Smart** (default): when nothing is found in 5 s. **🔄 Always**: on every page. **⏸ Off**: only when you press **📱 Mobile**. The same setting as the selector in the header; changing either changes both. |
 | **🔢 Count on the toolbar icon** | On (default) / off: the number of links the tab has, on the extension's icon. |
+| **🚫 Don't scan this site** / **Sites not scanned** | Empty by default (every site is scanned). Tick **Skip** to stop collecting on the current site, or edit the list by hand, one site per line (`example.com` also covers `www.example.com` and other subdomains). On a listed site nothing new is collected: no links, no DRM notes, no automatic mobile scan. The popup then shows **⏸ Not scanning this site** with a **Scan this site** button that takes it off the list. Links found before the site was added stay until the page changes. |
 
 ### ⚡ Multi-Layer Deep Stream Sniffing
 1. **Network Sniffer**: Intercepts video/audio headers, manifest formats, and query signatures, including downloads whose `Content-Disposition` names a media file while the server labels them `application/octet-stream`.

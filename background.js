@@ -59,6 +59,46 @@ if (chrome.storage && chrome.storage.local) {
   });
 }
 
+// Settings (⚙ in the popup): sites the extension does not scan. "example.com" also covers its subdomains
+// (www.example.com, video.example.com). While a tab shows such a site nothing new is collected for it: no links,
+// no DRM notes, no automatic mobile scan. With the list empty everything below works exactly as before.
+let excludedSites = [];
+let excludedReady = !(chrome.storage && chrome.storage.local);
+const siteKey = (s) => String(s || '').trim().toLowerCase()
+  .replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^\*\./, '').replace(/^www\./, '').replace(/\.$/, '');
+const cleanSiteList = (list) => Array.from(new Set((Array.isArray(list) ? list : []).map(siteKey).filter(Boolean)));
+const isExcludedUrl = (pageUrl) => {
+  if (!excludedSites.length || !/^https?:/i.test(pageUrl || '')) return false;
+  let host = '';
+  try { host = new URL(pageUrl).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, ''); } catch (e) { return false; }
+  return excludedSites.some((s) => host === s || host.endsWith('.' + s));
+};
+const excludedLoad = new Promise((resolve) => {
+  if (excludedReady) return resolve();
+  chrome.storage.local.get({ excludedSites: [] }, (res) => {
+    excludedSites = cleanSiteList(res && res.excludedSites);
+    excludedReady = true;
+    resolve();
+  });
+});
+if (chrome.storage && chrome.storage.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.excludedSites) excludedSites = cleanSiteList(changes.excludedSites.newValue);
+  });
+}
+// Runs fn now unless the tab's page is on a site that is not scanned (the list is read first after a worker restart)
+const ifScanAllowed = (tabId, fn) => {
+  if (!excludedReady) { excludedLoad.then(() => ifScanAllowed(tabId, fn)); return; }
+  if (!excludedSites.length || tabId < 0) return fn();
+  const page = tabPageUrls.get(tabId);
+  if (page) { if (!isExcludedUrl(page)) fn(); return; }
+  chrome.tabs.get(tabId, (tab) => {
+    if (chrome.runtime.lastError || !tab) return fn();
+    if (tab.url) tabPageUrls.set(tabId, tab.url);
+    if (!isExcludedUrl(tab.url || '')) fn();
+  });
+};
+
 // STRATEGY 1: CLEAN REGEX FILTER (video, audio, subtitles - excluding .ts / .m4s transport fragments)
 const videoRegex = /\.(m3u8|mpd|m3u|mp4|webm|mkv|mov|avi|flv|m4v|ogv|wmv|3gp|f4v|mp3|aac|flac|wav|ogg|opus|m4a|vtt|srt|ttml|dfxp|sub)(\?|#|$)/i;
 
@@ -277,7 +317,8 @@ const getRefererFromDetails = (details) => {
 };
 
 // Add detected link to storage with strict canonical deduplication and size metadata
-const addLinkToTab = (tabId, rawUrl, referer, poster, isMobile = false, size = 0, reqType = '') => {
+const addLinkToTab = (...args) => ifScanAllowed(args[0], () => addLinkToTabNow(...args));
+const addLinkToTabNow = (tabId, rawUrl, referer, poster, isMobile = false, size = 0, reqType = '') => {
   if (tabId < 0 || !rawUrl || typeof rawUrl !== 'string' || rawUrl.startsWith('blob:') || rawUrl.startsWith('data:')) return;
   const url = normalizeUrl(rawUrl);
   if (!url) return;
@@ -386,6 +427,7 @@ const withMobileUA = async (pageUrl, fn) => {
 
 // Isolated Mobile User-Agent Probe: Scans page as Mobile Safari for direct MP4 fallbacks
 const scanPageWithMobileUA = async (tabId, pageUrl) => {
+  if (excludedSites.length && isExcludedUrl(pageUrl || tabPageUrls.get(tabId) || '')) return [];
   if (tabId < 0 || !pageUrl || !pageUrl.startsWith('http')) return [];
   try {
     const target = pageUrl.split('#')[0];
@@ -443,6 +485,7 @@ const scheduleMobileScan = (tabId, pageUrl) => {
     clearTimeout(mobileScanTimers.get(tabId));
     mobileScanTimers.delete(tabId);
   }
+  if (excludedSites.length && isExcludedUrl(pageUrl)) return; // a site that is not scanned (⚙)
 
   if (mobileScanMode === 'always') {
     scanPageWithMobileUA(tabId, pageUrl);
@@ -774,6 +817,7 @@ const CHUNK_URL_RE = /\.(ts|m4s|mp2t|seg|m4f)(\?|#|$)/i;
 // entry when enough of them form a numbered stream.
 const noteChunk = (tabId, rawUrl, reqType, referer) => {
   if (tabId < 0 || !SEG_REQ_TYPES.has(reqType)) return;
+  if (excludedSites.length && isExcludedUrl(tabPageUrls.get(tabId) || '')) return;
   const url = normalizeUrl(rawUrl, true);
   if (!url) return;
   restoreTabLinks(tabId);
@@ -1009,6 +1053,7 @@ const getTabDrmSummary = async (tabId) => {
 };
 
 const noteLicenseCandidate = async (tabId, url) => {
+  if (excludedSites.length && isExcludedUrl(tabPageUrls.get(tabId) || '')) return;
   const clean = drm.stripQuery(url);
   if (!clean) return;
   const rec = await ensureTabDrm(tabId);
@@ -1103,6 +1148,8 @@ const applySegmentedSignal = async (tabId, signal, frameUrl) => {
 // Signals relayed by content.js from inject.js
 const applyDrmSignal = async (tabId, signal, frameUrl) => {
   if (tabId < 0 || !signal || typeof signal !== 'object') return;
+  await excludedLoad;
+  if (excludedSites.length && isExcludedUrl(tabPageUrls.get(tabId) || '')) return;
   if (signal.kind === 'segmented') {
     await applySegmentedSignal(tabId, signal, frameUrl);
   } else if (signal.kind === 'eme') {

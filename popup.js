@@ -169,6 +169,57 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // ---- Sites not scanned (⚙) ---------------------------------------------------------------------
+  // Saved as chrome.storage.local.excludedSites (host names; background.js stops collecting on them, subdomains too)
+  const setSkipSite = document.getElementById('setSkipSite');
+  const setSkipSiteHint = document.getElementById('setSkipSiteHint');
+  const setExcludedSites = document.getElementById('setExcludedSites');
+  const scanOffBanner = document.getElementById('scanOffBanner');
+  const scanOffHost = document.getElementById('scanOffHost');
+  const scanOffResume = document.getElementById('scanOffResume');
+  let excludedSites = [];
+  const siteKey = (s) => String(s || '').trim().toLowerCase()
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/:\d+$/, '').replace(/^\*\./, '').replace(/^www\./, '').replace(/\.$/, '');
+  const cleanSiteList = (list) => Array.from(new Set((Array.isArray(list) ? list : []).map(siteKey).filter(Boolean)));
+  const pageHost = () => {
+    if (!/^https?:/i.test(currentPageUrl || '')) return '';
+    try { return new URL(currentPageUrl).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, ''); } catch (e) { return ''; }
+  };
+  const matchingSites = (host) => excludedSites.filter((s) => host && (host === s || host.endsWith('.' + s)));
+  function saveExcludedSites(list) {
+    excludedSites = cleanSiteList(list);
+    applyExcludedUI();
+    if (chrome.storage && chrome.storage.local) chrome.storage.local.set({ excludedSites: excludedSites });
+  }
+  function applyExcludedUI() {
+    const host = pageHost();
+    const off = matchingSites(host).length > 0;
+    if (setSkipSite) { setSkipSite.checked = off; setSkipSite.disabled = !host; }
+    if (setSkipSiteHint) setSkipSiteHint.textContent = host ? `Stop collecting links on ${host} (and its subdomains)` : 'Not available on this page';
+    if (setExcludedSites && document.activeElement !== setExcludedSites) setExcludedSites.value = excludedSites.join('\n');
+    if (scanOffBanner) scanOffBanner.classList.toggle('show', off);
+    if (scanOffHost) scanOffHost.textContent = matchingSites(host)[0] || host;
+  }
+  function initExcludedSites() {
+    if (chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get({ excludedSites: [] }, (res) => { excludedSites = cleanSiteList(res && res.excludedSites); applyExcludedUI(); });
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.excludedSites) { excludedSites = cleanSiteList(changes.excludedSites.newValue); applyExcludedUI(); }
+      });
+    }
+    if (setSkipSite) setSkipSite.addEventListener('change', () => {
+      const host = pageHost();
+      if (!host) return;
+      if (setSkipSite.checked) saveExcludedSites([...excludedSites, host]);
+      else saveExcludedSites(excludedSites.filter((s) => !matchingSites(host).includes(s)));
+    });
+    if (setExcludedSites) setExcludedSites.addEventListener('change', () => saveExcludedSites(setExcludedSites.value.split(/[\s,]+/)));
+    if (scanOffResume) scanOffResume.addEventListener('click', () => {
+      const host = pageHost();
+      saveExcludedSites(excludedSites.filter((s) => !matchingSites(host).includes(s)));
+    });
+  }
+
   // The card's yt-dlp command (the yt-dlp button, and the player tab's)
   function ytdlpCommand(url, referer) {
     let cmd = `yt-dlp`;
@@ -1316,6 +1367,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     renderDrmBanner();
+    applyExcludedUI();
 
     // Clean up active Hls player instances
     activeHlsPlayers.forEach(hls => {
@@ -1376,6 +1428,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const hadCards = cardRefs.size > 0;
     setLinks(linksData);
     if (pageUrl !== undefined) currentPageUrl = pageUrl || '';
+    applyExcludedUI();
     const filtered = getFilteredLinks();
     if (!hadCards || !filtered.length) {
       renderLinks();
@@ -2449,6 +2502,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   initBestOnly();
   initSettings();
+  initExcludedSites();
   if (X3) {
     try {
       X3.init({

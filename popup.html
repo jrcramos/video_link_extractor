@@ -787,6 +787,37 @@
       color: #fecdd3;
     }
 
+    /* This site is not scanned (⚙ Settings) */
+    .scan-off-banner {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 0 0 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: var(--text-main);
+    }
+    .scan-off-banner.show { display: flex; }
+    .scan-off-banner .btn { padding: 2px 8px; font-size: 10.5px; margin-left: auto; }
+    .setting-sites {
+      width: 100%;
+      min-height: 54px;
+      resize: vertical;
+      box-sizing: border-box;
+      margin-top: 6px;
+      padding: 5px 7px;
+      font: 11px/1.4 monospace;
+      color: var(--text-main);
+      background: var(--input-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+    }
+    .setting-row.stacked { display: block; }
+
     .drm-banner strong {
       color: #fda4af;
     }
@@ -1223,6 +1254,10 @@
 
     <!-- Page-level DRM detection (EME usage, DRM manifests) -->
     <div id="drmBanner" class="drm-banner"></div>
+    <div id="scanOffBanner" class="scan-off-banner">
+      <span>⏸ <strong>Not scanning this site</strong> (<span id="scanOffHost"></span>). New links are not collected here.</span>
+      <button id="scanOffResume" class="btn btn-secondary" title="Remove this site from the list of sites that are not scanned">Scan this site</button>
+    </div>
 
     <!-- Links List -->
     <div id="links-container"></div>
@@ -1271,6 +1306,20 @@
           <div class="setting-hint">How many links the tab has, shown on the extension's icon</div>
         </div>
         <label class="setting-switch"><input type="checkbox" id="setIconCount" class="select-all-checkbox" checked /> <span>Show</span></label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-text">
+          <div class="setting-name">🚫 Don't scan this site</div>
+          <div class="setting-hint" id="setSkipSiteHint">Stop collecting links on this site (and its subdomains)</div>
+        </div>
+        <label class="setting-switch"><input type="checkbox" id="setSkipSite" class="select-all-checkbox" /> <span>Skip</span></label>
+      </div>
+      <div class="setting-row stacked">
+        <div class="setting-text">
+          <div class="setting-name">Sites not scanned</div>
+          <div class="setting-hint">One per line, e.g. example.com (covers www. and other subdomains). Applies from the next link found; reload the page to be sure.</div>
+        </div>
+        <textarea id="setExcludedSites" class="setting-sites" spellcheck="false" placeholder="example.com"></textarea>
       </div>
       <div class="qr-desc">Saved in this browser only.</div>
     </div>

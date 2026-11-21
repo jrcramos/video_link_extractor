@@ -120,6 +120,8 @@
     const stream = typeof item.stream === 'string' ? item.stream.replace(/[^\w-]/g, '').slice(0, 60) : '';
     const incoming = (Array.isArray(item.urls) ? item.urls : []).map(httpUrl).filter(Boolean);
     if (!stream || !incoming.length) return;
+    await excludedLoad;
+    if (excludedSites.length && isExcludedUrl(tabPageUrls.get(tabId) || '')) return; // a site that is not scanned (⚙)
     await restoreTabLinks(tabId);
     const groupKey = `mse:${stream}`;
     const key = `${tabId}|${stream}`;
