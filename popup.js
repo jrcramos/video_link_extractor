@@ -74,6 +74,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const X3 = window.__VLE_X3_POPUP__ || null;
   // Add-on (addon4-popup.js): the page itself as a link for yt-dlp; optional, every call to it is guarded
   const X4 = window.__VLE_X4_POPUP__ || null;
+  // Add-on (addon5-popup.js): 🔎 Deep scan, players waiting for a click, ✓ Copied marks, 🕘 Recent copies
+  const X5 = window.__VLE_X5_POPUP__ || null;
 
   // "⭐ Best only" switch, remembered between popups (off by default)
   function initBestOnly() {
@@ -2517,6 +2519,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (X4) {
     try { X4.init({ pageUrl: () => currentPageUrl, getVideoName, triggerCopied, ytdlpCommand }); } catch (e) {}
+  }
+  if (X5) {
+    try { X5.init({ tabId: () => currentTabId, links: () => currentLinks, pageUrl: () => currentPageUrl, triggerCopied }); } catch (e) {}
   }
   requestLinks();
 });

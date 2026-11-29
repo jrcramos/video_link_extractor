@@ -819,6 +819,32 @@
       color: var(--text-main);
     }
     .x4-page-strip .x4-label { font-size: 13px; }
+
+    /* addon5-popup.js: ✓ Copied, ⏯ players waiting for a click, 🕘 Recent copies, 🔎 Deep */
+    .type-tag.x5-copied { background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+    .x5-deep-btn { white-space: nowrap; }
+    .x5-waiting {
+      display: none;
+      margin: 0 0 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: var(--text-main);
+    }
+    .x5-wait-head { display: flex; align-items: center; gap: 8px; }
+    .x5-wait-head .btn { margin-left: auto; padding: 2px 8px; font-size: 10.5px; }
+    .x5-wait-row { display: flex; align-items: center; gap: 8px; padding: 4px 0 0; border-top: 1px dashed rgba(245, 158, 11, 0.25); margin-top: 4px; }
+    .x5-wait-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .x5-wait-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .x5-recent-modal { max-height: 80vh; display: flex; flex-direction: column; }
+    .x5-recent-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 8px 0; text-align: left; }
+    .x5-recent-row { padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; }
+    .x5-recent-head { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--text-muted); }
+    .x5-recent-head .action-btn { margin-left: auto; }
+    .x5-recent-text { font-family: Consolas, monospace; font-size: 10.5px; word-break: break-all; margin-top: 3px; max-height: 4.2em; overflow: hidden; user-select: text; }
+    .x5-recent-clear { align-self: flex-end; padding: 2px 10px; font-size: 10.5px; }
     .x4-page-strip .x4-details { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .x4-page-strip .x4-detail { display: flex; gap: 6px; min-width: 0; }
     .x4-page-strip .x4-key { flex: 0 0 52px; color: var(--text-muted, #94a3b8); }
@@ -1282,6 +1308,8 @@
 
     <!-- The page itself as a link for yt-dlp, on sites yt-dlp supports (addon4-popup.js) -->
     <div id="x4PageStrip" class="x4-page-strip"></div>
+    <!-- Players that wait for a click before loading a video (addon5-popup.js) -->
+    <div id="x5Waiting" class="x5-waiting"></div>
 
     <!-- Links List -->
     <div id="links-container"></div>
@@ -1355,6 +1383,7 @@
   <script src="addon3-parse.js"></script>
   <script src="addon3-popup.js"></script>
   <script src="addon4-popup.js"></script>
+  <script src="addon5-popup.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

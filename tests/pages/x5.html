@@ -1,0 +1,28 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Deep scan test - Example</title></head>
+<body style="margin:0;font-family:sans-serif">
+<h1>Deep scan, players waiting for a click</h1>
+<!-- A plain video, found as before -->
+<video src="/media/x5-plain.mp4" width="320" height="180" controls></video>
+<!-- Waits for a click: a player picture with its address in a data- attribute -->
+<div class="video-facade" data-video-url="/media/x5-facade.mp4" title="Facade clip" style="width:320px;height:180px;background:#334;cursor:pointer"
+  onclick="this.innerHTML = '<video src=&quot;/media/x5-facade.mp4&quot; width=&quot;320&quot; height=&quot;180&quot; autoplay muted></video>'"><button>Play</button></div>
+<!-- Waits: an empty video whose address is kept in data-src -->
+<video data-src="/media/x5-datasrc.mp4" width="320" height="180" title="Data-src clip"></video>
+<!-- Waits: an embed that is not loaded yet -->
+<iframe data-src="/pages/embeds.html" width="320" height="180" title="Lazy embed"></iframe>
+<!-- Loads only on hover -->
+<video id="hover" width="320" height="180" title="Hover clip"></video>
+<script>
+  document.getElementById('hover').addEventListener('mouseenter', (e) => { if (!e.target.src) e.target.src = ['/media', 'x5-hover.' + 'mp' + '4'].join('/'); });
+</script>
+<div style="height:6000px"></div>
+<!-- Loads only when scrolled to -->
+<div id="lazy" style="height:200px">lazy</div>
+<script>
+  const lazy = document.getElementById('lazy');
+  const load = () => { if (!lazy.dataset.done) { lazy.dataset.done = '1'; const v = document.createElement('video'); v.src = ['/media', 'x5-scroll.' + 'mp' + '4'].join('/'); v.width = 320; v.height = 180; lazy.appendChild(v); } };
+  new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && load())).observe(lazy);
+  addEventListener('scroll', () => { if (lazy.getBoundingClientRect().top < innerHeight) load(); });
+</script>
+</body></html>

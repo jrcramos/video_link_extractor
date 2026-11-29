@@ -1,4 +1,4 @@
-# Video Link Extractor Pro (v6.2)
+# Video Link Extractor Pro (v6.3)
 
 A powerful browser extension for **Chromium-based browsers** (Chrome, Edge, Brave, Opera, Vivaldi, etc.) that automatically sniffs, captures, previews, and exports streaming video and audio links from any webpage.
 
@@ -54,6 +54,16 @@ A powerful browser extension for **Chromium-based browsers** (Chrome, Edge, Brav
 - A video page of the biggest video site is copied as its plain `watch?v=` address (a `&list=` would make yt-dlp take the whole playlist); other pages as they are, without the `#hash`. Home pages, channel pages and search pages get no strip.
 - It is shown on its own (`addon4-popup.js`): the cards, the stored links and the exports stay as they were.
 
+### 🔎 Deep Scan
+- **🔎 Deep** (next to ⚙) scrolls the page, and the frames in it, to the end in steps and back to where you were, hovers its players, lets lazy embeds load and lets `preload="none"` players read their first bytes. Videos that only load when scrolled to or hovered then come in through the usual detection; the button says how many new links that gave (`✓ 3 new`). It takes up to 15 s on long pages.
+
+### ⏯ Players Waiting for a Click
+- Some players load nothing until you click them (an empty `<video>`, an embed kept in `data-src`, a picture of the player). The popup lists them in a strip above the list: **⏯ N players wait for a click**, with **Show** (scrolls the page to it), **▶ Click** (clicks it in the page; its video is then found as usual) and **Copy** when the address it would load is in the page already.
+
+### ✓ Copied Marks and 🕘 Recent Copies
+- A card you copied (any of its buttons, or **Copy (N)**) gets a green **✓ Copied** tag, also when the popup opens again, until the browser closes.
+- **⚙ 📋 Remember copies** (off by default): keeps the last 20 things you copied in the popup, and the ✓ Copied marks, after the browser closes. The **🕘** button next to ⚙ lists them with the time and site, to **Copy** one again; **Clear list** empties it. Turning the setting off deletes what was kept.
+
 ### 📦 Batch Export Suite
 - **yt-dlp Batch (`.txt`)**: A URL list for `yt-dlp -a batch.txt`, with each stream's Referer noted as a `# Referer:` comment above it (yt-dlp reads every other line of a batch file as a URL, so headers cannot go in the file; use the per-card **yt-dlp** button for a full command with headers).
 - **VLC / MPV Playlist (`.m3u`)**: Export all captured streams as a standard `#EXTM3U` playlist.
@@ -67,6 +77,7 @@ The **⚙** button next to the sort selector opens the settings. They are kept i
 | **▶ Play opens** | **In the popup** (default): plays on the card, as before. **In a new tab**: the Play button becomes **▶ Play ↗** and opens a player tab next to the page, with the same player (hls.js for HLS, the browser for files) and the link's Referer. Each player tab keeps its own Referer, so pressing Play on something else (in the popup or another tab) never changes what a tab that is still playing sends. |
 | **📱 Mobile scan** | **⚡ Smart** (default): when nothing is found in 5 s. **🔄 Always**: on every page. **⏸ Off**: only when you press **📱 Mobile**. The same setting as the selector in the header; changing either changes both. |
 | **🔢 Count on the toolbar icon** | On (default) / off: the number of links the tab has, on the extension's icon. |
+| **📋 Remember copies** | Off (default) / on: keep the last 20 copies (🕘 Recent) and the ✓ Copied marks after the browser closes. Off deletes them. |
 | **🚫 Don't scan this site** / **Sites not scanned** | Empty by default (every site is scanned). Tick **Skip** to stop collecting on the current site, or edit the list by hand, one site per line (`example.com` also covers `www.example.com` and other subdomains). On a listed site nothing new is collected: no links, no DRM notes, no automatic mobile scan. The popup then shows **⏸ Not scanning this site** with a **Scan this site** button that takes it off the list. Links found before the site was added stay until the page changes. |
 
 ### ⚡ Multi-Layer Deep Stream Sniffing
@@ -186,7 +197,8 @@ Everything happens in your browser. The extension has no server, no account, no 
 - **What it keeps, and where:**
   - the links found in each tab (and the lists of that tab's last 3 pages), in Chrome's session storage: in memory only, gone when the tab closes, when you press **Clear**, or when the browser closes;
   - for those links (modules 12, 22): the request headers the page sent (cookies and tokens included, for the 🔐 commands) and the details of their first request (time, status, server address), in the same session storage, with the same lifetime;
-  - your choices (theme, ⭐ Best only, mobile scan, ⚙ settings), in the extension's local storage on this computer. Nothing uses Chrome sync.
+  - your choices (theme, ⭐ Best only, mobile scan, ⚙ settings), in the extension's local storage on this computer. Nothing uses Chrome sync;
+  - the addresses of the links you copied (for ✓ Copied), in session storage until the browser closes; with **📋 Remember copies** on, those and the last 20 copied texts in local storage on this computer, until you turn it off or press **Clear list**.
 - **Exports** (JSON, HAR) leave cookies, `Authorization` and token headers out. Only the 🔐 panel's copy buttons copy them, when you press one.
 - **The only requests it makes itself** go to the sites the page you are on already uses, for links that page requested or named:
   - reading a playlist, or the first 64 KB of a file, once (DRM, qualities, length), with the page's Referer and that site's cookies, as the page's own player would;
@@ -196,6 +208,7 @@ Everything happens in your browser. The extension has no server, no account, no 
   - **🔍 Resolve**, only when you press it: one or two requests to the service of the embedded player the page shows (Vimeo, JW Player, Wistia, Dailymotion, Streamable, Brightcove, Kaltura), or to the oEmbed address the page names, with the page as Referer and that service's cookies, as its own player would;
   - **🎚 ⬇ .m3u8** of a DASH track: the manifest again, only if the extension's worker was restarted since the check above.
 - **What it looks at:** the network requests your tabs make (addresses and headers), and what pages load and contain, only to pick out media links and the names the page gives them. Everything else is ignored and nothing of it is kept. That is what the `<all_urls>`, `webRequest` and `scripting` permissions are for; `declarativeNetRequest` sets the Referer for ▶ Play and for the checks above, on the extension's own requests only (never on the pages you browse), and those rules are gone when the browser closes.
+- **🔎 Deep** and **▶ Click** act on the page only when you press them: they scroll it, hover or click its players, which then load what they would have loaded for you.
 - QR codes are drawn locally (`qrcode.min.js`), and something is put on the clipboard only when you press one of the copy buttons (**Copy**, **+ Ref**, **+ Name**, **yt-dlp**, **ffmpeg**, and the 🔐 panel's **yt-dlp** / **curl** / **Headers**).
 
 ---
@@ -213,6 +226,7 @@ The `tests` folder is not used by the extension.
 - `node tests/unit.js`: the manifest / feed / playlist readers of modules 15-20 on the files in `tests/fixtures`.
 - `node tests/run.js`: loads the committed version (`git HEAD`) and this folder, each in its own Playwright Chromium, opens the test pages in `tests/pages` (served by `tests/server.js`) and checks that every old link is stored with identical fields, every old card shows the same, the JSON export keeps every old field, the new modules find what the pages hold (and still show it after Chrome stops the idle worker), and no script error appears. Module 21 needs the internet (it resolves a public Vimeo video). Another Chromium: `VLE_CHROME=<path to chrome.exe>`; another old version: `VLE_OLD=<folder>`.
 - `node tests/perf.js`: the same page work (300 fetch / 300 XHR answers, 3000 WebSocket messages, 200 media elements, the page load) timed with the old and the new version, taking turns; flags anything more than 15% slower.
+- `node tests/x5.js`: 🔎 Deep scan, the players waiting for a click, ✓ Copied and 📋 Remember copies, on `tests/pages/x5.html`.
 - `node tests/sites.js [url ...]`: real sites (needs the internet) in both versions: every old link listed by the new one too, no extension error; then 🔍 Resolve on public sample embeds of every supported player service (`tests/pages/embeds.html`).
 
 ### 🔄 Updating hls.js (manual)
