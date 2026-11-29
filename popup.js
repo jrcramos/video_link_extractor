@@ -76,6 +76,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const X4 = window.__VLE_X4_POPUP__ || null;
   // Add-on (addon5-popup.js): 🔎 Deep scan, players waiting for a click, ✓ Copied marks, 🕘 Recent copies
   const X5 = window.__VLE_X5_POPUP__ || null;
+  // Add-on (addon6-popup.js): ⬇ Download on HLS / DASH / segmented cards (the download tab, download.html)
+  const X6 = window.__VLE_X6_POPUP__ || null;
 
   // "⭐ Best only" switch, remembered between popups (off by default)
   function initBestOnly() {
@@ -2522,6 +2524,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (X5) {
     try { X5.init({ tabId: () => currentTabId, links: () => currentLinks, pageUrl: () => currentPageUrl, triggerCopied }); } catch (e) {}
+  }
+  if (X6) {
+    try {
+      X6.init({
+        tabId: () => currentTabId, links: () => currentLinks, pageUrl: () => currentPageUrl, getMediaType, getVideoName, triggerCopied,
+        segmentPlaylist: (u) => { const m = segmentedByUrl.get(u); return m ? { text: buildSegmentPlaylist(m, segmentPlaylistName(u)), kind: m.kind, encrypted: !!m.encrypted } : null; }
+      });
+    } catch (e) {}
   }
   requestLinks();
 });

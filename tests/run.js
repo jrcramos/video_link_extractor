@@ -244,7 +244,13 @@ function compareJson(label, oldJson, newJson) {
   oldJson.forEach((o) => {
     const n = newBy.get(o.url);
     if (!n) { fail(`${label}: JSON export lost ${o.url}`); return; }
-    const pick = (x) => { const c = {}; Object.keys(o).forEach((k) => { if (k !== 'extractedAt') c[k] = x[k]; }); return c; };
+    // (extractedAt and firstRequest.at are the time of this run: never the same twice)
+    const pick = (x) => {
+      const c = {};
+      Object.keys(o).forEach((k) => { if (k !== 'extractedAt') c[k] = x[k]; });
+      if (c.firstRequest && typeof c.firstRequest === 'object') { c.firstRequest = { ...c.firstRequest }; delete c.firstRequest.at; }
+      return c;
+    };
     if (stable(pick(o)) === stable(pick(n))) same++;
     else if (/\.(?:pls|asx|xspf|f4m)(?:[?#]|$)|\.ism\/manifest/i.test(o.url)) console.log(`  note ${label}: JSON type changed as planned: ${o.url} ${o.type} -> ${n.type}`);
     else fail(`${label}: JSON export changed for ${o.url}\n      old ${stable(pick(o))}\n      new ${stable(pick(n))}`);
@@ -284,7 +290,9 @@ async function main() {
     }
 
     console.log('\n== modules 12-22 (new version, x3 page)');
-    const { n, np, added } = results.x3;
+    const { n, np } = results.x3;
+    // (the committed version has modules 12-22 too, so nothing of theirs is "added": look in the new list)
+    const listed = (fn) => n.probed.some(fn);
     const session = await newB.evalW(`chrome.storage.session.get(null)`);
     const st = session[`x3_tab_${n.tabId}`] || {};
     const probes = session.x3_probe || {};
@@ -308,7 +316,7 @@ async function main() {
     ok(/WebTransport/.test(np.banner) && /127\.0\.0\.1:4433\/wt/.test(np.banner), 'module 14: WebTransport session');
     ok(/WebCodecs player: avc1\.42001f 640×360 · opus 48 kHz 2 ch/.test(np.banner), 'module 14: WebCodecs decoders');
     // 15
-    ok(added.some((e) => /\/smooth\/stream\.ism\/Manifest$/.test(e.url) && e.addon.manifest === 'mss'), 'module 15: Smooth manifest added');
+    ok(listed((e) => /\/smooth\/stream\.ism\/Manifest$/.test(e.url) && e.addon && e.addon.manifest === 'mss'), 'module 15: Smooth manifest listed');
     ok(card(/\/smooth\/stream\.ism\/Manifest$/).tags[0] === 'Smooth Stream', 'module 15: shown as Smooth Stream');
     ok(/📶 3 tracks/.test(x3text(/\/smooth\/stream\.ism\/Manifest$/)) && /🕒 2:01/.test(x3text(/\/smooth\/stream\.ism\/Manifest$/)), 'module 15: Smooth qualities and length');
     ok(card(/\/hds\/clip\.f4m$/).tags[0] === 'HDS Stream' && /📶 2 tracks/.test(x3text(/\/hds\/clip\.f4m$/)), 'module 15: HDS manifest');
@@ -319,11 +327,11 @@ async function main() {
     ok(/📢 1 ad break/.test(x3text(/\/fixtures\/manifest\.mpd$/)), `module 16: SCTE-35 event in the DASH manifest (${x3text(/\/fixtures\/manifest\.mpd$/)})`);
     // 17
     ok(/📻 Live radio · 128 kb\/s/.test(x3text(/\/radio\/stream$/)), 'module 17: Icecast radio');
-    ok(added.some((e) => e.url === 'https://media.example.test/pod/episode-1' && e.addon.source === 'feed'), 'module 17: RSS enclosure without extension added');
+    ok(listed((e) => e.url === 'https://media.example.test/pod/episode-1' && e.addon && e.addon.source === 'feed'), 'module 17: RSS enclosure without extension listed');
     ok(n.probed.some((e) => /\/pod\/episode-2\.mp3\?src=rss$/.test(e.url)), 'module 17: RSS enclosure with extension listed (module 6 lists it first, as before)');
-    ok(added.some((e) => /\/music\/track-1\.flac$/.test(e.url)), 'module 17: .xspf entries added');
-    ok(added.some((e) => /\/radio\/asx-stream\.mp3$/.test(e.url)), 'module 17: .asx entries added');
-    ok(added.some((e) => /\/radio\/station\.ogg$/.test(e.url) && e.addon.source === 'playlist'), 'module 17: .pls contents added (after the popup checked it)');
+    ok(listed((e) => /\/music\/track-1\.flac$/.test(e.url)), 'module 17: .xspf entries listed');
+    ok(listed((e) => /\/radio\/asx-stream\.mp3$/.test(e.url)), 'module 17: .asx entries listed');
+    ok(listed((e) => /\/radio\/station\.ogg$/.test(e.url) && e.addon && e.addon.source === 'playlist'), 'module 17: .pls contents listed (after the popup checked it)');
     ok(card(/\/fixtures\/list\.pls$/).tags[0] === 'Playlist (.pls)', 'module 17: .pls shown as a playlist');
     // 18
     ok(/🎞 HEVC · H\.264 · HDR10 · Atmos · E-AC-3 · AAC/.test(x3text(/\/fixtures\/master\.m3u8$/)), 'module 18: HLS formats');
@@ -405,8 +413,9 @@ async function main() {
     // a feed opened as a document of its own
     console.log('\n== feed document');
     const [fo, fn] = await Promise.all([runPage(oldB, `${BASE}/fixtures/feed.xml?type=text/xml`, 3000), runPage(newB, `${BASE}/fixtures/feed.xml?type=text/xml`, 3000)]);
-    const fAdded = compareLinks('feed document', fo.probed, fn.probed);
-    ok(fAdded.length === 3, `module 17: the feed's 3 media items listed (${fAdded.length})`);
+    compareLinks('feed document', fo.probed, fn.probed);
+    const fromFeed = fn.probed.filter((e) => e.addon && e.addon.source === 'feed');
+    ok(fromFeed.length === 3, `module 17: the feed's 3 media items listed (${fromFeed.length}: ${fn.probed.map((e) => e.url.split('/').pop()).join(', ')})`);
 
     console.log('\n== script errors');
     const relevant = (list) => list.filter((e) => !/rtc test failed/.test(e.text));

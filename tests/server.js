@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const DIR = __dirname;
+const LIVE_START = Date.now();
 
 // The first bytes of an MP4 file: ftyp + moov with an HEVC sample entry and a PQ (HDR10) colour box
 function fakeMp4() {
@@ -65,6 +66,26 @@ function handler(req, res) {
     return send(res, 200, type, MP4);
   }
   if (p === '/bin/track') return send(res, 200, 'application/octet-stream', MP4);
+  // tests/x6.js (the download tab): real streams made with ffmpeg, in VLE_X6_DIR; refused without the test page as
+  // Referer, and /x6/tok/ also without its X-Token header
+  if (p.startsWith('/x6/') && process.env.VLE_X6_DIR) {
+    const refOk = String(req.headers.referer || '').startsWith(`http://${host}/pages/`);
+    if (!refOk) return send(res, 403, 'text/plain', 'no referer');
+    if (p.startsWith('/x6/tok/') && req.headers['x-token'] !== 't123') return send(res, 403, 'text/plain', 'no token');
+    if (p === '/x6/live/index.m3u8') { // a live stream: a window of 3 pieces that moves on every 2 s
+      const n = Math.floor((Date.now() - LIVE_START) / 2000);
+      const lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:2', `#EXT-X-MEDIA-SEQUENCE:${n}`];
+      for (let i = n; i < n + 3; i++) lines.push('#EXTINF:2.000,', `/x6/ts/plain${String(i % 4).padStart(3, '0')}.ts`);
+      return send(res, 200, 'application/vnd.apple.mpegurl', lines.join('\n') + '\n');
+    }
+    const file = path.join(process.env.VLE_X6_DIR, p.slice(4).replace(/^tok\//, 'ts/'));
+    if (!file.startsWith(process.env.VLE_X6_DIR) || !fs.existsSync(file)) return send(res, 404, 'text/plain', 'not found');
+    const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '');
+    const body = fs.readFileSync(file);
+    const type = TYPES[path.extname(file)] || (file.endsWith('.ts') ? 'video/mp2t' : 'application/octet-stream');
+    if (range) return send(res, 206, type, body.slice(+range[1], +range[2] + 1), { 'Content-Range': `bytes ${range[1]}-${range[2]}/${body.length}` });
+    return send(res, 200, type, body);
+  }
   if (p.endsWith('.jpg')) return send(res, 200, 'image/jpeg', Buffer.alloc(10));
   // Icecast-style radio: never ends, station in icy- headers
   if (p === '/radio/stream' || p === '/radio/ogg' || p === '/radio/station.mp3' || p === '/radio/station.ogg' || p === '/radio/asx-stream.mp3') {

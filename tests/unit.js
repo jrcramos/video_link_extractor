@@ -180,4 +180,37 @@ test('addon4: no page link on sites yt-dlp has no extractor for', () => {
   assert.equal(X4.pageLink('not a url'), null);
 });
 
+// i18n: every language file lists the texts of locales/keys.js in the same order, with the same values ({0}...) and
+// the same HTML tags
+test('i18n: language files line up with locales/keys.js', () => {
+  const load = (f) => {
+    const ctx = {};
+    ctx.globalThis = ctx;
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'locales', f), 'utf8'), ctx, { filename: f });
+    return ctx;
+  };
+  const keys = load('keys.js').__VLE_I18N_KEYS__;
+  assert.ok(Array.isArray(keys) && keys.length > 300);
+  assert.equal(new Set(keys).size, keys.length, 'no text twice in keys.js');
+  const values = (s) => (s.match(/\{t?\d\}/g) || []).map((x) => x.replace(/\D/g, '')).sort().join();
+  const tags = (s) => (s.match(/<\/?[a-z]+>/g) || []).join();
+  const files = fs.readdirSync(path.join(root, 'locales')).filter((f) => /^[a-z]{2}\.js$/.test(f));
+  const i18n = fs.readFileSync(path.join(root, 'i18n.js'), 'utf8');
+  files.forEach((f) => {
+    const loc = load(f).__VLE_LOCALE__;
+    const code = f.slice(0, 2);
+    assert.ok(i18n.includes(`${code}: '`), `${f}: listed in i18n.js`);
+    assert.equal(loc.lang, code, `${f}: lang`);
+    assert.equal(loc.texts.length, keys.length, `${f}: ${loc.texts.length} texts, keys.js has ${keys.length}`);
+    keys.forEach((k, i) => {
+      const t = loc.texts[i];
+      assert.equal(typeof t, 'string', `${f} #${i}`);
+      assert.equal(values(t), values(k), `${f} #${i}: values of ${JSON.stringify(k)} in ${JSON.stringify(t)}`);
+      assert.equal(tags(t), tags(k), `${f} #${i}: tags of ${JSON.stringify(k)}`);
+      if (/^[).",]/.test(k)) assert.equal(t[0], k[0], `${f} #${i}: starts like ${JSON.stringify(k)}`);
+    });
+  });
+  assert.ok(files.length >= 9, `${files.length} languages`);
+});
+
 console.log(process.exitCode ? 'unit tests FAILED' : `unit tests passed: ${passed}`);

@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Download test - Example</title></head>
+<body style="font-family:sans-serif">
+<h1>Streams for the download tab (tests/x6.js)</h1>
+<script>
+  // the player of this page loads its playlists with fetch, so they are listed as usual
+  ['/x6/ts/master.m3u8', '/x6/fmp4/master.m3u8', '/x6/br/br.m3u8', '/x6/dash/manifest.mpd', '/x6/live/index.m3u8', '/x6/drm/index.m3u8'].forEach((u) => fetch(u).catch(() => {}));
+  // a player that fetches the pieces of a stream itself, with no playlist
+  (async () => { await fetch('/x6/seg/init.mp4'); for (let i = 1; i <= 4; i++) await fetch(`/x6/seg/chunk-${i}.m4s`); })().catch(() => {});
+  // a stream that needs a token header (module 12 sees it; the download tab must send it too)
+  fetch('/x6/tok/master.m3u8', { headers: { 'X-Token': 't123' } }).catch(() => {});
+</script>
+</body></html>
