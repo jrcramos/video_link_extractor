@@ -110,19 +110,42 @@
     return b;
   }
 
+  // One "Link: ..." line of the strip
+  function detail(label, value) {
+    const row = document.createElement('div');
+    row.className = 'x4-detail';
+    const k = document.createElement('span');
+    k.className = 'x4-key';
+    k.textContent = label;
+    const v = document.createElement('span');
+    v.className = 'x4-value';
+    v.textContent = value;
+    row.append(k, v);
+    return { row, v };
+  }
+
+  // The name comes in after the popup opened (the page's metadata is read then) and can change with the tab's
+  // title: the shown name follows it
+  let nameValue = null;
+  let nameOf = null;
+  function refreshName() {
+    if (!nameValue || !nameOf) return;
+    const n = safe(nameOf, '');
+    if (nameValue.textContent !== n) nameValue.textContent = n;
+  }
+
   // Shown, hidden or refreshed whenever popup.js updates the page's state (see applyExcludedUI)
   function update() {
     if (!A) return;
     const link = pageLink(safe(() => A.pageUrl(), ''));
     const key = link ? `${link.url}|${link.referer}` : '';
-    if (key === shownFor) return;
+    if (key === shownFor) { refreshName(); return; }
     shownFor = key;
-    if (!link) { strip.style.display = 'none'; strip.replaceChildren(); return; }
+    if (!link) { strip.style.display = 'none'; strip.replaceChildren(); nameValue = null; nameOf = null; return; }
     const name = () => A.getVideoName(link.url);
     const label = document.createElement('span');
     label.className = 'x4-label';
-    label.textContent = '🌐 This page, for yt-dlp';
-    label.title = `${link.url}\nReferer: ${link.referer}`;
+    label.textContent = '🌐 This page is supported by yt-dlp, copy here the page and referal';
     const actions = document.createElement('span');
     actions.className = 'x4-actions';
     actions.append(
@@ -131,7 +154,14 @@
       button('+ Name', 'btn-piped', 'Copy the page address, the site as Referer and the video name (URL|Ref|Name)', () => `${link.url}|${link.referer}|${name()}`),
       button('yt-dlp', 'btn-ytdlp', 'Copy the yt-dlp command for the page', () => A.ytdlpCommand(link.url, link.referer), '✓ Cmd')
     );
-    strip.replaceChildren(label, actions);
+    const details = document.createElement('div');
+    details.className = 'x4-details';
+    const nameRow = detail('Name', '');
+    details.append(detail('Link', link.url).row, detail('Referer', link.referer).row, nameRow.row);
+    nameValue = nameRow.v;
+    nameOf = name;
+    refreshName();
+    strip.replaceChildren(label, actions, details);
     strip.style.display = 'flex';
   }
 
@@ -140,6 +170,7 @@
     strip = document.getElementById('x4PageStrip');
     if (!strip) { A = null; return; }
     update();
+    setInterval(refreshName, 1000);
   }
 
   globalThis.__VLE_X4_POPUP__ = { init, update, pageLink };
