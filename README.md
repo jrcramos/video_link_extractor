@@ -1,4 +1,4 @@
-# Video Link Extractor Pro (v6.0)
+# Video Link Extractor Pro (v6.1)
 
 A powerful browser extension for **Chromium-based browsers** (Chrome, Edge, Brave, Opera, Vivaldi, etc.) that automatically sniffs, captures, previews, and exports streaming video and audio links from any webpage.
 
@@ -44,6 +44,15 @@ A powerful browser extension for **Chromium-based browsers** (Chrome, Edge, Brav
   - structured data (JSON-LD `VideoObject`, ...) naming that exact file, on any page;
   - on pages with several differently named videos: the video's `title` / `aria-label` / `data-title`, its `<figure>` caption, or the text of a link to the file (noise such as "Download", "MP4" or "720p" is dropped).
 - Otherwise the name is the page's, worked out as before (structured data, `og:title`, the tab title without the site name, else the file name in the URL). On a page with one video, the page name wins over that video's label.
+
+### 🌐 The Page Itself, for yt-dlp
+- On a video page of a site yt-dlp has an extractor for (the big video, social, audio and broadcaster sites), a strip above the list offers the **page's own address** in the card formats, with the **site's origin as Referer** and the page's video name:
+  - **Copy**: `https://www.example.com/watch?v=ID`
+  - **+ Ref**: `https://www.example.com/watch?v=ID|https://www.example.com`
+  - **+ Name**: `https://www.example.com/watch?v=ID|https://www.example.com|Video Name`
+  - **yt-dlp**: the yt-dlp command for the page
+- A video page of the biggest video site is copied as its plain `watch?v=` address (a `&list=` would make yt-dlp take the whole playlist); other pages as they are, without the `#hash`. Home pages, channel pages and search pages get no strip.
+- It is shown on its own (`addon4-popup.js`): the cards, the stored links and the exports stay as they were.
 
 ### 📦 Batch Export Suite
 - **yt-dlp Batch (`.txt`)**: A URL list for `yt-dlp -a batch.txt`, with each stream's Referer noted as a `# Referer:` comment above it (yt-dlp reads every other line of a batch file as a URL, so headers cannot go in the file; use the per-card **yt-dlp** button for a full command with headers).

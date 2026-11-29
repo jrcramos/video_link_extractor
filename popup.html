@@ -803,6 +803,22 @@
     }
     .scan-off-banner.show { display: flex; }
     .scan-off-banner .btn { padding: 2px 8px; font-size: 10.5px; margin-left: auto; }
+
+    /* The page itself as a link for yt-dlp (addon4-popup.js) */
+    .x4-page-strip {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 0 0 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      background: rgba(220, 38, 38, 0.08);
+      border: 1px solid rgba(220, 38, 38, 0.3);
+      color: var(--text-main);
+    }
+    .x4-page-strip .x4-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
     .setting-sites {
       width: 100%;
       min-height: 54px;
@@ -1259,6 +1275,9 @@
       <button id="scanOffResume" class="btn btn-secondary" title="Remove this site from the list of sites that are not scanned">Scan this site</button>
     </div>
 
+    <!-- The page itself as a link for yt-dlp, on sites yt-dlp supports (addon4-popup.js) -->
+    <div id="x4PageStrip" class="x4-page-strip"></div>
+
     <!-- Links List -->
     <div id="links-container"></div>
     <div id="status"></div>
@@ -1330,6 +1349,7 @@
   <script src="drm-streams.js"></script>
   <script src="addon3-parse.js"></script>
   <script src="addon3-popup.js"></script>
+  <script src="addon4-popup.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

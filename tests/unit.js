@@ -1,4 +1,4 @@
-// Unit tests of the add-on readers that need no browser (addon3-parse.js, addon3-text.js).
+// Unit tests of the add-on readers that need no browser (addon3-parse.js, addon3-text.js, addon4-popup.js).
 // Run: node tests/unit.js
 'use strict';
 const fs = require('fs');
@@ -7,9 +7,10 @@ const vm = require('vm');
 const assert = require('assert/strict');
 
 const root = path.join(__dirname, '..');
-['addon3-parse.js', 'addon3-text.js'].forEach((f) => vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }));
+['addon3-parse.js', 'addon3-text.js', 'addon4-popup.js'].forEach((f) => vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f }));
 const P = globalThis.__VLE_X3_PARSE__;
 const T = globalThis.__VLE_X3_TEXT__;
+const X4 = globalThis.__VLE_X4_POPUP__;
 const fixture = (f) => fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8');
 const BASE = 'https://cdn.example.test/vod/';
 
@@ -170,6 +171,13 @@ test('VAST, feeds and playlists', () => {
   assert.deepEqual(T.playlistUrls(fixture('list.asx'), page), ['https://www.example.test/radio/asx-stream.mp3']);
   assert.equal(T.kindOf('<html><body>hi</body></html>'), '');
   assert.equal(T.kindOf('{"json": true, "a": 1}'), '');
+});
+
+test('addon4: no page link on sites yt-dlp has no extractor for', () => {
+  assert.equal(X4.pageLink('https://www.example.test/watch?v=abcdefghijk'), null);
+  assert.equal(X4.pageLink('https://example.com/video/123'), null);
+  assert.equal(X4.pageLink('chrome://extensions/'), null);
+  assert.equal(X4.pageLink('not a url'), null);
 });
 
 console.log(process.exitCode ? 'unit tests FAILED' : `unit tests passed: ${passed}`);
