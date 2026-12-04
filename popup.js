@@ -1539,6 +1539,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mediaUrl: poster,
         refererUrl: refererOf()
       }, () => {
+        void chrome.runtime.lastError; // the worker may be restarting: the thumbnail is still tried
         const img = document.createElement('img');
         img.alt = 'Thumbnail';
         img.src = poster;
@@ -2049,6 +2050,7 @@ document.addEventListener('DOMContentLoaded', () => {
           mediaUrl: url,
           refererUrl: refererOf()
         }, () => {
+          void chrome.runtime.lastError; // the worker may be restarting: playback is still tried
           startPlayback();
         });
       }
@@ -2223,6 +2225,9 @@ document.addEventListener('DOMContentLoaded', () => {
       currentPageUrl = tabs[0].url || '';
       currentPageTitle = tabs[0].title || '';
 
+      // The page strip (yt-dlp) and the skip-site setting follow the tab's address now, not only once the worker answers
+      applyExcludedUI();
+
       // Read the video names from the page's metadata
       scheduleNameScan(0);
 
@@ -2242,7 +2247,7 @@ document.addEventListener('DOMContentLoaded', () => {
       chrome.tabs.sendMessage(currentTabId, { action: 'forceContentScan' }, () => {
         if (!chrome.runtime.lastError) {
           chrome.runtime.sendMessage({ action: 'getLinks', tabId: currentTabId }, (res) => {
-            if (res) {
+            if (!chrome.runtime.lastError && res) {
               currentTabDrm = res.drm || null;
               applyLiveLinks(res.links || [], res.pageUrl || currentPageUrl);
             }
@@ -2448,7 +2453,7 @@ document.addEventListener('DOMContentLoaded', () => {
       chrome.runtime.sendMessage({
         action: 'setMobileMode',
         mode: mobileModeSelect.value
-      });
+      }, () => void chrome.runtime.lastError);
     });
   }
 
@@ -2463,6 +2468,7 @@ document.addEventListener('DOMContentLoaded', () => {
         action: 'scanMobileFallback',
         tabId: currentTabId
       }, (response) => {
+        void chrome.runtime.lastError;
         mobileScanBtn.classList.remove('scanning');
         mobileScanBtn.textContent = '📱 Mobile';
         if (response && response.links) {
@@ -2494,6 +2500,7 @@ document.addEventListener('DOMContentLoaded', () => {
   clearButton.addEventListener('click', () => {
     if (currentTabId !== undefined) {
       chrome.runtime.sendMessage({ action: 'clearLinks', tabId: currentTabId }, (response) => {
+        void chrome.runtime.lastError;
         if (response && response.success) {
           selectedUrls.clear();
           seenUrls.clear();
