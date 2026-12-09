@@ -379,6 +379,18 @@ globalThis.__VLE_LOCALE__ = { lang: 'fr', texts: [
   "⚠️ Aucun lien à télécharger.",
   "⚠️ Le flux n'a pas pu être lu",
   "Le lien a peut-être expiré : rouvrez la page, lancez la lecture et réessayez depuis la fenêtre de l'extension.",
-  "🔒 Ce flux est protégé par DRM ({0}) : il ne peut pas être téléchargé ici. Rien dans cette extension ne déchiffre le DRM."
+  "🔒 Ce flux est protégé par DRM ({0}) : il ne peut pas être téléchargé ici. Rien dans cette extension ne déchiffre le DRM.",
+  // ---- Add-on modules 23-26 (addon7-*.js)
+  "📦 Fichier entier",
+  "La page a récupéré ce fichier par plages d'octets indiquées dans son adresse (bytestart=...) : voici l'adresse sans elles, pour le fichier entier. Si le serveur la refuse, utilisez les morceaux.",
+  "📝 Playlist en mémoire",
+  "La page a créé cette playlist elle-même (dans une réponse d'API, une adresse data: ou un blob:) au lieu de la charger depuis une adresse, elle n'a donc pas de lien à elle : ⬇ .m3u8 l'enregistre, ⬇ Télécharger récupère ses morceaux",
+  "🎯 Votre motif",
+  "Listé car son adresse correspond à l'un de vos motifs (⚙ Paramètres)",
+  "🎯 Lister aussi les adresses correspondant à",
+  "Un motif par ligne : * remplace n'importe quel texte (example.com/api/*/stream), ou une /expression régulière/ dont les groupes ( ), s'il y en a, donnent l'adresse à lister. Vérifié sur chaque requête d'une page à partir de maintenant.",
+  "🙈 Masquer les liens correspondant à",
+  "Mêmes motifs, un par ligne. Les liens correspondants sont exclus de cette liste, des copies et des exports ; ils sont toujours collectés.",
+  "⚠️ Motif non valide : {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

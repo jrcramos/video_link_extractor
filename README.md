@@ -102,6 +102,8 @@ The **⚙** button next to the sort selector. Kept in this browser (`chrome.stor
 | **🔢 Count on the toolbar icon** | On (default) / off. |
 | **📋 Remember copies** | Off (default) / on: keep the last 20 copies (🕘) and the ✓ Copied marks after the browser closes. Off deletes them. |
 | **🚫 Don't scan this site** / **Sites not scanned** | Empty by default. A listed site (`example.com` also covers its subdomains) gets no scanning at all; the popup says **⏸ Not scanning this site** with a button to take it off the list. |
+| **🎯 Also list addresses matching** | Empty by default. One pattern per line: `*` stands for any text (`example.com/api/*/stream`), or a `/regular expression/` whose `( )` groups, if it has any, give the address to list (`/(.*\/clip\.bin)\?part=\d+/` lists `clip.bin` without `?part=`). Lines starting with `#` are notes. Checked on every request of the pages you visit; links found this way say **🎯 Your pattern**. |
+| **🙈 Hide links matching** | Empty by default. The same patterns: matching links are left out of the popup's list, its copies and its exports. They are still collected, and come back when you remove the pattern. |
 
 ---
 
@@ -109,18 +111,18 @@ The **⚙** button next to the sort selector. Kept in this browser (`chrome.stor
 
 | Where | What |
 | :--- | :--- |
-| **Network** | Every request whose address, type or `Content-Disposition` says media; requests of the site's service worker; playlists recognised by their content at addresses that do not say so. |
-| **In the page** | Hooks on `fetch`, `XMLHttpRequest`, hls.js, `<video>` / `<audio>` sources, also inside Shadow DOM and in frames without an address (`about:blank`, `srcdoc`); media URLs in JSON answers, inline scripts and messages (WebSocket, `postMessage`, workers, server events), also escaped, percent-encoded, base64 or relative. |
+| **Network** | Every request whose address, type or `Content-Disposition` says media; requests of the site's service worker; playlists recognised by their content at addresses that do not say so; a file fetched in byte ranges named in its address (`bytestart=` / `byteend=`, `bytes=0-1023`) also as **📦 Whole file**, the address without them. |
+| **In the page** | Hooks on `fetch`, `XMLHttpRequest`, hls.js, `<video>` / `<audio>` sources, also inside Shadow DOM and in frames without an address (`about:blank`, `srcdoc`); media URLs in JSON answers, inline scripts and messages (WebSocket, `postMessage`, workers, server events), also escaped, percent-encoded, base64 or relative; HLS playlists the page makes itself instead of loading them from an address (in an API answer, a `blob:` or `data:` address), as **📝 In-memory playlist**. |
 | **Page markup** | Download links, `og:video` / `og:audio` tags, `data-*` player settings, frames and objects showing a file; embedded players of the big video platforms (listed as 🧩 Embeds, for yt-dlp). |
 | **Players** | JW Player and video.js playlists, including items not loaded yet; streams a player builds itself (Media Source Extensions) traced back to their pieces; whole files played from memory (`blob:`, Web Audio) traced back to their address. |
 | **Manifests** | Qualities, audio / subtitle tracks, length, codecs, HDR, ads, low latency and steering of HLS, DASH, Smooth Streaming and HDS; `.pls` / `.asx` / `.xspf` playlists, Icecast / SHOUTcast radio, RSS / Atom podcast feeds. |
 
-Formats: HLS (`.m3u8`), DASH (`.mpd`), Smooth Streaming, HDS; video `.mp4 .webm .mkv .mov .avi .flv .m4v .ogv .wmv .3gp`; audio `.mp3 .aac .flac .wav .ogg .opus .m4a`; subtitles `.vtt .srt .ttml`.
+Formats: HLS (`.m3u8`, also served as `application/mpegurl` or `application/octet-stream-m3u8`), DASH (`.mpd`), Smooth Streaming, HDS; video `.mp4 .webm .mkv .mov .avi .flv .m4v .ogv .wmv .3gp .mpg .mpeg .asf`; audio `.mp3 .aac .flac .wav .ogg .opus .m4a .wma .weba`, and `application/ogg`; subtitles `.vtt .srt .ttml`.
 
 **What no extension can find:** videos the site does not send to your browser, such as locked posts of accounts you have not paid for. The server sends only a preview there, so there is no link to find.
 
 ### Streams in pieces
-Players that fetch a stream as many numbered pieces (`seg_0001.m4s`, ...) get one **🧩 segments** card, with its init file. Pieces are grouped only when at least 3 requests share folder, name pattern and query, exactly one number changes at a steady step, and the page's player code fetched them (so a gallery of `clip1.mp4`, `clip2.mp4` stays separate videos). Raw `.ts` / `.m4s` chunks are never listed one by one. **⬇ .m3u8** exports a playlist of every piece for ffmpeg; **⬇ Download** joins them in the browser.
+Players that fetch a stream as many numbered pieces (`seg_0001.m4s`, ...) get one **🧩 segments** card, with its init file. Pieces are grouped only when at least 3 requests share folder, name pattern and query, exactly one number changes at a steady step, and the page's player code fetched them (so a gallery of `clip1.mp4`, `clip2.mp4` stays separate videos). Raw `.ts` / `.m4s` chunks are never listed one by one. **⬇ .m3u8** exports a playlist of every piece for ffmpeg; **⬇ Download** joins them in the browser. A 📝 playlist the page made in memory gets a 🧩 card too: **⬇ .m3u8** saves the page's own playlist, keys included.
 
 ---
 
@@ -162,16 +164,18 @@ The original detection lives in `background.js`, `content.js`, `inject.js` and `
 | `addon4-popup.js` | the page link for yt-dlp |
 | `addon5-popup.js` | 🔎 Deep, players waiting for a click, ✓ Copied, 🕘 Recent |
 | `addon6-*.js`, `download.html`, `download.js` | ⬇ Download and its tab |
+| `addon7-*.js` | the whole file of byte-range pieces, more formats and types, playlists made in memory, your patterns to list / hide (modules 23-26) |
 | `player*.js`, `player.html` | the player tab |
 | `i18n.js`, `locales/` | the languages: `locales/keys.js` holds the English texts, each `locales/<code>.js` the same texts in the same order. New texts go at the end of all of them. With English, `i18n.js` does nothing. |
 
 ### Tests
-The `tests` folder is not part of the extension. The browser tests use Playwright's Chromium (`VLE_CHROME=<chrome.exe>` for another one).
+The `tests` folder is not part of the extension. The browser tests use Playwright's Chromium (`VLE_CHROME=<chrome.exe>` for another one) and a local test server on port 8765 (`VLE_PORT=<port>` if that one is taken).
 
-- `node tests/unit.js`: the manifest / playlist readers, and that every language file lines up with `locales/keys.js`.
+- `node tests/unit.js`: the manifest / playlist readers, your patterns, and that every language file lines up with `locales/keys.js`.
 - `node tests/run.js`: the committed version (`git HEAD`, or `VLE_OLD=<folder>`) against this folder on `tests/pages`: every old link stored with identical fields, every old card shown the same, every old JSON field kept, the add-on modules find what the pages hold, no script errors.
 - `node tests/perf.js`: the same page work timed with the old and new version.
 - `node tests/x5.js`: Deep scan, waiting players, ✓ Copied, Remember copies.
+- `node tests/x7.js`: modules 23-26: 📦 whole files, the extra formats and types, 📝 playlists made in memory (`blob:`, `data:`, an API answer; a copy of a web playlist not listed twice), 🎯 your patterns and 🙈 hidden links.
 - `node tests/x6.js`: ⬇ Download on real streams made with ffmpeg (TS + AES-128, fMP4 with separate audio, byte ranges, DASH, a token header, 🧩 pieces, live, DRM refused), checked with ffprobe.
 - `node tests/i18n.js`: the popup, player and download tab in every language, with every copied text identical to English.
 - `node tests/sites.js [url ...]`: real sites (needs the internet), old against new.

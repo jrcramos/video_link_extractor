@@ -47,7 +47,8 @@
   // link is stored as these modules would have stored it (what the popup's check learnt about it is kept)
   const X3_SOURCES = new Set(['stream', 'radio', 'playlist', 'feed', 'resolved']);
   const CHECKED_FIELDS = ['drm', 'drmChecked', 'drmProbeAttempts', 'variants', 'variantsChecked', 'duration', 'live'];
-  const isX3Only = (e) => !!(e && e.addon && e.addon.onlyNew && X3_SOURCES.has(e.addon.source));
+  // (links only addon7-worker.js has found, addon.x7, are taken over the same way: it comes after these modules)
+  const isX3Only = (e) => !!(e && e.addon && e.addon.onlyNew && (X3_SOURCES.has(e.addon.source) || e.addon.x7));
 
   // A link found by one of these modules -> a new entry labelled with its module; null when the link is known
   const addNew = async (tabId, rawUrl, frameUrl, source, label = {}, opts = {}) => {

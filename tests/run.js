@@ -2,7 +2,7 @@
 // its own Playwright Chromium, on the same local test pages. Checks that:
 //   - every link the old version stores is stored by the new one with identical fields (only new links are added)
 //   - the popup shows every old card the same way (title, badges, buttons), and the JSON export keeps every old field
-//   - the add-on modules 12-22 find what the test pages hold
+//   - the add-on modules 12-22 find what the test pages hold (modules 23-26: tests/x7.js)
 //   - no script error in the extension's worker / popup, and none more in the pages than before
 // Run: node tests/run.js            (needs: git, Node 18+, Playwright's Chromium or VLE_CHROME=<chrome.exe>)
 'use strict';
@@ -166,7 +166,7 @@ function compareLinks(label, oldList, newList) {
   ok(same === oldList.length, `${label}: ${same}/${oldList.length} old links identical`);
   added.forEach((e) => {
     const src = e.addon && e.addon.source;
-    if (!X3_SOURCES.has(src)) fail(`${label}: new link not from modules 12-22: ${e.url} (${src})`);
+    if (!X3_SOURCES.has(src) && !(e.addon && e.addon.x7)) fail(`${label}: new link not from modules 12-26: ${e.url} (${src})`);
   });
   return added;
 }
@@ -244,14 +244,25 @@ function compareJson(label, oldJson, newJson) {
   oldJson.forEach((o) => {
     const n = newBy.get(o.url);
     if (!n) { fail(`${label}: JSON export lost ${o.url}`); return; }
-    // (extractedAt and firstRequest.at are the time of this run: never the same twice)
+    // (extractedAt and firstRequest.at are the time of this run: never the same twice. firstRequest.serverIp comes
+    // from a listener module 22 registers after a link's first answer, so on either version it may still be empty
+    // for a page's first links: empty on one side is not a change, two different addresses are)
+    const ipOf = (x) => (x && x.firstRequest && typeof x.firstRequest === 'object' ? x.firstRequest.serverIp : null);
+    const ipRace = !ipOf(o) !== !ipOf(n);
     const pick = (x) => {
       const c = {};
       Object.keys(o).forEach((k) => { if (k !== 'extractedAt') c[k] = x[k]; });
-      if (c.firstRequest && typeof c.firstRequest === 'object') { c.firstRequest = { ...c.firstRequest }; delete c.firstRequest.at; }
+      if (c.firstRequest && typeof c.firstRequest === 'object') {
+        c.firstRequest = { ...c.firstRequest };
+        delete c.firstRequest.at;
+        if (ipRace) delete c.firstRequest.serverIp;
+      }
       return c;
     };
-    if (stable(pick(o)) === stable(pick(n))) same++;
+    if (stable(pick(o)) === stable(pick(n))) {
+      same++;
+      if (ipRace) console.log(`  note ${label}: server address not recorded yet on the ${ipOf(o) ? 'new' : 'old'} side: ${o.url}`);
+    }
     else if (/\.(?:pls|asx|xspf|f4m)(?:[?#]|$)|\.ism\/manifest/i.test(o.url)) console.log(`  note ${label}: JSON type changed as planned: ${o.url} ${o.type} -> ${n.type}`);
     else fail(`${label}: JSON export changed for ${o.url}\n      old ${stable(pick(o))}\n      new ${stable(pick(n))}`);
   });
@@ -273,7 +284,8 @@ async function main() {
   try {
     const pages = [
       { name: 'legacy', url: `${BASE}/pages/legacy.html`, wait: 6000, relabels: [] },
-      { name: 'x3', url: `${BASE}/pages/x3.html`, wait: 7000, relabels: [/\.(?:pls|asx|xspf|f4m)(?:[?#]|$)/i, /\.ism\/manifest/i] }
+      { name: 'x3', url: `${BASE}/pages/x3.html`, wait: 7000, relabels: [/\.(?:pls|asx|xspf|f4m)(?:[?#]|$)/i, /\.ism\/manifest/i] },
+      { name: 'x7', url: `${BASE}/pages/x7.html`, wait: 6000, relabels: [] }
     ];
     const results = {};
     for (const page of pages) {
@@ -281,7 +293,7 @@ async function main() {
       const [o, n] = await Promise.all([runPage(oldB, page.url, page.wait), runPage(newB, page.url, page.wait)]);
       compareLinks(`${page.name} (after scan)`, o.scanned, n.scanned);
       const added = compareLinks(`${page.name} (after checks)`, o.probed, n.probed);
-      console.log(`  info ${page.name}: ${o.probed.length} old links, ${added.length} added by modules 12-22${added.length ? `:\n${added.map((e) => `       + [${e.addon.source}] ${e.url}`).join('\n')}` : ''}`);
+      console.log(`  info ${page.name}: ${o.probed.length} old links, ${added.length} added by modules 12-26${added.length ? `:\n${added.map((e) => `       + [${e.addon.source}] ${e.url}`).join('\n')}` : ''}`);
       console.log(`\n== ${page.name} page: popup`);
       const [op, np] = await Promise.all([runPopup(oldB, o.tabId), runPopup(newB, n.tabId)]);
       comparePopup(`${page.name} popup`, op.ui, np.ui, page.relabels);

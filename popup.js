@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
   
   let currentTabId;
   let currentLinks = [];
+  let rawLinks = null; // the list as it came, before add-on module 26 left out the links you hide (⚙ Settings)
   let currentPageUrl = '';
   let currentPageTitle = '';
   let currentVideoName = ''; // name read from the page's metadata (og:title, JSON-LD, ...)
@@ -78,6 +79,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const X5 = window.__VLE_X5_POPUP__ || null;
   // Add-on (addon6-popup.js): ⬇ Download on HLS / DASH / segmented cards (the download tab, download.html)
   const X6 = window.__VLE_X6_POPUP__ || null;
+  // Add-on (addon7-popup.js): your own patterns in ⚙ Settings (links to list, links to hide)
+  const X7 = window.__VLE_X7_POPUP__ || null;
 
   // "⭐ Best only" switch, remembered between popups (off by default)
   function initBestOnly() {
@@ -545,7 +548,11 @@ document.addEventListener('DOMContentLoaded', () => {
     blob: ['🧪 Blob source', 'The player downloaded this whole file and plays it from memory (a blob: URL): this is the address it came from'],
     webaudio: ['🎚 Web Audio', 'Decoded by the page\'s Web Audio player: this is the address the sound came from'],
     frame: ['🪟 Blank frame', 'Found inside a frame with no address of its own (about:blank, srcdoc, blob:), which the other detectors do not enter'],
-    message: ['📡 Message', 'Named in a message the page received (WebSocket, frame or worker message, server event)']
+    message: ['📡 Message', 'Named in a message the page received (WebSocket, frame or worker message, server event)'],
+    // add-on modules 23-26 (addon7-*.js)
+    wholefile: ['📦 Whole file', 'The page fetched this file in byte ranges named in its address (bytestart=...): this is the address without them, for the whole file. If the server refuses it, use the pieces.'],
+    memory: ['📝 In-memory playlist', 'The page made this playlist itself (in an API answer, a data: address or a blob:) instead of loading it from an address, so it has no link of its own: ⬇ .m3u8 saves it, ⬇ Download fetches its pieces'],
+    rule: ['🎯 Your pattern', 'Listed because its address matches one of your patterns (⚙ Settings)']
   };
   const PAGE_VIA = {
     link: 'A link on the page points at this file; the page has not loaded it.',
@@ -1170,6 +1177,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // HLS VOD playlist listing the init segment and every piece of the stream, in order
   function buildSegmentPlaylist(seg, playlistName) {
+    if (typeof seg.text === 'string' && seg.text) return seg.text; // add-on module 25: the page's own playlist
     let urls;
     if (Array.isArray(seg.urls)) {
       urls = seg.urls; // pieces with individually signed URLs: exactly the ones that were requested
@@ -1337,6 +1345,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
     currentLinks = Array.from(uniqueMap.values());
+    rawLinks = linksData || [];
+    if (X7) { try { currentLinks = X7.visible(currentLinks); } catch (e) {} }
     itemByUrl.clear();
     addonByUrl.clear();
     segmentedByUrl.clear();
@@ -2539,6 +2549,9 @@ document.addEventListener('DOMContentLoaded', () => {
         segmentPlaylist: (u) => { const m = segmentedByUrl.get(u); return m ? { text: buildSegmentPlaylist(m, segmentPlaylistName(u)), kind: m.kind, encrypted: !!m.encrypted } : null; }
       });
     } catch (e) {}
+  }
+  if (X7) {
+    try { X7.init({ refresh: () => { if (rawLinks) renderLinks(rawLinks); } }); } catch (e) {}
   }
   requestLinks();
 });

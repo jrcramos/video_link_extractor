@@ -86,6 +86,22 @@ function handler(req, res) {
     if (range) return send(res, 206, type, body.slice(+range[1], +range[2] + 1), { 'Content-Range': `bytes ${range[1]}-${range[2]}/${body.length}` });
     return send(res, 200, type, body);
   }
+  // tests/x7.js (add-on modules 23-26)
+  if (p === '/x7/abs.m3u8') return send(res, 200, 'application/vnd.apple.mpegurl', `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://${host}/x7/web/s1.ts\n#EXTINF:4,\nhttp://${host}/x7/web/s2.ts\n#EXT-X-ENDLIST\n`);
+  if (p === '/x7/playlist.json') {
+    return send(res, 200, 'application/json', JSON.stringify({
+      title: 'Test programme',
+      hls: `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=1280x720\nhttp://${host}/x7/variant?q=720\n#EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=640x360\nhttp://${host}/x7/variant?q=360\n`
+    }));
+  }
+  if (p === '/x7/variant') return send(res, 200, 'text/plain', `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://${host}/x7/v/s1.ts\n#EXT-X-ENDLIST\n`);
+  if (p === '/x7/key') return send(res, 200, 'application/octet-stream', Buffer.alloc(16, 1));
+  if (p === '/x7/api/media') return send(res, 200, 'application/json', '{"ok":1}');
+  if (p === '/x7/rangefile.bin') return send(res, 200, 'application/octet-stream', MP4);
+  if (/^\/bin\/[\w-]+\.(?:mpg|wma)$/.test(p)) return send(res, 200, 'application/octet-stream', MP4);
+  if (p === '/bin/oggstream') return send(res, 200, 'application/ogg', Buffer.alloc(64));
+  if (p === '/bin/hls-type') return send(res, 200, 'application/mpegurl', fs.readFileSync(path.join(DIR, 'fixtures/media.m3u8'), 'utf8'));
+  if (p === '/bin/dl') return send(res, 200, 'application/octet-stream', MP4, { 'Content-Disposition': 'attachment; filename="talk.wma"' });
   if (p.endsWith('.jpg')) return send(res, 200, 'image/jpeg', Buffer.alloc(10));
   // Icecast-style radio: never ends, station in icy- headers
   if (p === '/radio/stream' || p === '/radio/ogg' || p === '/radio/station.mp3' || p === '/radio/station.ogg' || p === '/radio/asx-stream.mp3') {

@@ -2,8 +2,8 @@
 // made with ffmpeg, served only with the page as Referer (and one only with its token header), downloaded through
 // the popup's ⬇ Download and checked with ffprobe.
 //   HLS TS + AES-128 (master, best quality), HLS fMP4 with a separate audio track, HLS byte ranges, DASH
-//   (SegmentTemplate + SegmentTimeline), a token-protected stream, a live stream recorded until Stop, and a DRM
-//   stream that must be refused.
+//   (SegmentTemplate + SegmentTimeline), a token-protected stream, a live stream recorded until Stop, a DRM
+//   stream that must be refused, and a playlist the page made in memory (add-on module 25).
 // Run: node tests/x6.js        (needs Playwright's Chromium or VLE_CHROME=<chrome.exe>, and ffmpeg / ffprobe)
 'use strict';
 const { execFileSync } = require('child_process');
@@ -185,6 +185,13 @@ async function main() {
     if (ok(!!segCard, `🧩 segmented card listed (${segCard})`)) {
       await run('🧩 Segmented stream (the list of pieces from the popup)', segCard, {
         files: (f) => { show(f); ok(f.length === 1 && f[0].streams.join() === 'video 640x360' && Math.abs(f[0].dur - 8) < 0.6, 'init + 4 pieces joined, 8 s'); }
+      });
+    }
+
+    const memCard = await p.ev(`(Array.from(document.querySelectorAll('.link-card')).find((c) => /x6[/]ts[/]enc000\\.ts#vle-memory-/.test(c.dataset.url)) || { dataset: {} }).dataset.url || ''`);
+    if (ok(!!memCard, `📝 playlist made in memory listed (${memCard})`)) {
+      await run('📝 Playlist made in memory (its own text, AES-128)', memCard, {
+        files: (f) => { show(f); ok(f.length === 1 && f[0].streams.includes('video 1280x720') && f[0].streams.includes('audio') && Math.abs(f[0].dur - 8) < 0.6, 'decrypted: 720p video + audio, 8 s'); }
       });
     }
 

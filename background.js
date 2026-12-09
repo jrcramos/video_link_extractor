@@ -1540,3 +1540,5 @@ try { importScripts('player-worker.js'); } catch (e) { console.warn('player-work
 // The third set of add-on modules (addon3-*.js, modules 12-22), same rules. Optional too.
 try { importScripts('addon3-parse.js', 'addon3-text.js', 'addon3-worker.js'); } catch (e) { console.warn('addon3 modules not loaded:', e); }
 try { importScripts('addon6-worker.js'); } catch (e) { console.warn('addon6-worker.js not loaded:', e); }
+// Add-on modules 23-26: whole files of byte-range pieces, more formats, playlists made in memory, your own patterns
+try { importScripts('addon7-rules.js', 'addon7-worker.js'); } catch (e) { console.warn('addon7 modules not loaded:', e); }

@@ -379,6 +379,18 @@ globalThis.__VLE_LOCALE__ = { lang: 'it', texts: [
   "⚠️ Nessun link da scaricare.",
   "⚠️ Impossibile leggere lo stream",
   "Il link potrebbe essere scaduto: riapri la pagina, premi play e riprova dalla finestra dell'estensione.",
-  "🔒 Questo stream è protetto da DRM ({0}): non si può scaricare qui. Niente in questa estensione decifra il DRM."
+  "🔒 Questo stream è protetto da DRM ({0}): non si può scaricare qui. Niente in questa estensione decifra il DRM.",
+  // ---- Add-on modules 23-26 (addon7-*.js)
+  "📦 File intero",
+  "La pagina ha scaricato questo file a intervalli di byte indicati nel suo indirizzo (bytestart=...): questo è l'indirizzo senza di essi, per il file intero. Se il server lo rifiuta, usa i pezzi.",
+  "📝 Playlist in memoria",
+  "La pagina ha creato questa playlist da sé (in una risposta API, un indirizzo data: o un blob:) invece di caricarla da un indirizzo, quindi non ha un link suo: ⬇ .m3u8 la salva, ⬇ Scarica ne scarica i pezzi",
+  "🎯 Il tuo schema",
+  "Elencato perché il suo indirizzo corrisponde a uno dei tuoi schemi (⚙ Impostazioni)",
+  "🎯 Elenca anche gli indirizzi che corrispondono a",
+  "Uno schema per riga: * sta per qualsiasi testo (example.com/api/*/stream), oppure un'/espressione regolare/ i cui gruppi ( ), se ne ha, danno l'indirizzo da elencare. Controllato su ogni richiesta di una pagina da ora in poi.",
+  "🙈 Nascondi i link che corrispondono a",
+  "Stessi schemi, uno per riga. I link corrispondenti restano fuori da questo elenco, dalle copie e dalle esportazioni; vengono comunque raccolti.",
+  "⚠️ Schema non valido: {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

@@ -383,4 +383,16 @@ globalThis.__VLE_I18N_KEYS__ = [
   "⚠️ The stream could not be read",
   "The link may have expired: open the page again, press play, and try again from the popup.",
   "🔒 This stream is DRM-protected ({0}): it can't be downloaded here. Nothing in this extension decrypts DRM.",
+  // ---- Add-on modules 23-26 (addon7-*.js)
+  "📦 Whole file",
+  "The page fetched this file in byte ranges named in its address (bytestart=...): this is the address without them, for the whole file. If the server refuses it, use the pieces.",
+  "📝 In-memory playlist",
+  "The page made this playlist itself (in an API answer, a data: address or a blob:) instead of loading it from an address, so it has no link of its own: ⬇ .m3u8 saves it, ⬇ Download fetches its pieces",
+  "🎯 Your pattern",
+  "Listed because its address matches one of your patterns (⚙ Settings)",
+  "🎯 Also list addresses matching",
+  "One pattern per line: * stands for any text (example.com/api/*/stream), or a /regular expression/ whose ( ) groups, if it has any, give the address to list. Checked on every request of a page from now on.",
+  "🙈 Hide links matching",
+  "Same patterns, one per line. Matching links are left out of this list, the copies and the exports; they are still collected.",
+  "⚠️ Not a valid pattern: {0}",
 ];

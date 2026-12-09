@@ -1,4 +1,4 @@
-// Unit tests of the add-on readers that need no browser (addon3-parse.js, addon3-text.js, addon4-popup.js).
+// Unit tests of the add-on readers that need no browser (addon3-parse.js, addon3-text.js, addon4-popup.js, addon7-rules.js, addon7-worker.js).
 // Run: node tests/unit.js
 'use strict';
 const fs = require('fs');
@@ -211,6 +211,71 @@ test('i18n: language files line up with locales/keys.js', () => {
     });
   });
   assert.ok(files.length >= 9, `${files.length} languages`);
+});
+
+// ---- add-on modules 23-26 (addon7-rules.js, addon7-worker.js), in a context with the worker's functions stubbed
+const x7 = (() => {
+  const on = { addListener() {} };
+  const ctx = {
+    URL, console, setTimeout,
+    chrome: { webRequest: { onHeadersReceived: on, onBeforeSendHeaders: on }, runtime: { onMessage: on }, storage: { local: { get() {} }, onChanged: on } },
+    addLinkToTab() {}, normalizeUrl: (u) => u
+  };
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+  ['addon7-rules.js', 'addon7-worker.js'].forEach((f) => vm.runInNewContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f }));
+  return { R: ctx.__VLE_X7_RULES__, W: ctx.__VLE_X7_WORKER__ };
+})();
+
+test('module 26: your patterns', () => {
+  const { R } = x7;
+  const c = R.compile('# a comment\n\nexample.com/api/*/stream\n/(^https://cdn\\.example\\.test/v/[^?]+\\.mp4\\?k=\\w+)&bytestart=\\d+.*/i\n/(unclosed/\n');
+  assert.equal(c.rules.length, 2);
+  assert.deepEqual(Array.from(c.bad), ['/(unclosed/']);
+  assert.equal(R.match(c.rules, 'https://www.EXAMPLE.com/api/v2/stream?id=1'), 'https://www.EXAMPLE.com/api/v2/stream?id=1');
+  assert.equal(R.match(c.rules, 'https://example.com/api/stream'), '', 'the * stands for some text between the slashes');
+  assert.equal(R.match(c.rules, 'https://cdn.example.test/v/a.mp4?k=x1&bytestart=100&byteend=200'), 'https://cdn.example.test/v/a.mp4?k=x1');
+  assert.equal(R.match(c.rules, 'https://other.example.test/a.mp4'), '');
+  assert.equal(R.match(R.compile('/^(javascript:.*)$/').rules, 'javascript:alert(1)'), '', 'only web addresses are listed');
+  assert.equal(R.matches(R.compile('*/ads/*').rules, 'https://example.com/ads/x.mp4'), true);
+  assert.equal(R.matches(R.compile('').rules, 'https://example.com/ads/x.mp4'), false);
+  assert.deepEqual(Array.from(R.clean('  a \n\n b\n')), ["a", "b"]);
+});
+
+test('module 23: the whole file for byte-range pieces', () => {
+  const { W } = x7;
+  assert.equal(W.wholeFileUrl('https://cdn.example.test/v/a.mp4?oh=1&bytestart=0&byteend=812345'), 'https://cdn.example.test/v/a.mp4?oh=1');
+  assert.equal(W.wholeFileUrl('https://cdn.example.test/v/a.mp4?byte_start=5&byte_end=&x=1'), 'https://cdn.example.test/v/a.mp4?x=1');
+  assert.equal(W.wholeFileUrl('https://cdn.example.test/v/a.mp4?bytes=0-1023'), 'https://cdn.example.test/v/a.mp4');
+  assert.equal(W.wholeFileUrl('https://cdn.example.test/v/a.mp4?bytestart=abc'), '', 'only numbers are a range');
+  assert.equal(W.wholeFileUrl('https://cdn.example.test/v/a.mp4?start=0&end=100'), '', 'other names are left alone');
+});
+
+test('module 25: a playlist made in memory', () => {
+  const { W } = x7;
+  const media = W.readPlaylist([
+    '#EXTM3U', '#EXT-X-TARGETDURATION:4', '#EXT-X-KEY:METHOD=AES-128,URI="https://keys.example.test/k1"',
+    '#EXT-X-MAP:URI="//cdn.example.test/v/init.mp4"', '#EXTINF:4.0,', 'https://cdn.example.test/v/s1.m4s', '#EXTINF:3.5,', '//cdn.example.test/v/s2.m4s', '#EXT-X-ENDLIST'
+  ].join('\n'), '', 'https://www.example.test/watch');
+  assert.equal(media.master, false);
+  assert.deepEqual(Array.from(media.pieces), ['https://cdn.example.test/v/s1.m4s', 'https://cdn.example.test/v/s2.m4s']);
+  assert.equal(media.map, 'https://cdn.example.test/v/init.mp4');
+  assert.equal(media.unusable, 0);
+  assert.equal(media.total, 7.5);
+  assert.equal(media.endlist, true);
+  assert.ok(media.text.includes('#EXT-X-MAP:URI="https://cdn.example.test/v/init.mp4"') && media.text.includes('\nhttps://cdn.example.test/v/s2.m4s\n'));
+  const relative = W.readPlaylist('#EXTM3U\n#EXTINF:4,\nseg1.ts\n', '', 'https://www.example.test/watch');
+  assert.equal(relative.unusable, 1, 'a piece named relative to a blob: cannot be fetched');
+  const blobKey = W.readPlaylist('#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="blob:https://www.example.test/1"\n#EXTINF:4,\nhttps://cdn.example.test/a.ts\n', '', '');
+  assert.equal(blobKey.unusable, 1, 'a key the extension cannot fetch');
+  const master = W.readPlaylist([
+    '#EXTM3U', '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="https://cdn.example.test/audio.m3u8"',
+    '#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI="https://cdn.example.test/iframes.m3u8"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=800000', 'v/720.m3u8', '#EXT-X-STREAM-INF:BANDWIDTH=400000', 'blob:https://www.example.test/2'
+  ].join('\n'), 'https://api.example.test/play/', '');
+  assert.equal(master.master, true);
+  assert.deepEqual(Array.from(master.named), ['https://cdn.example.test/audio.m3u8', 'https://api.example.test/play/v/720.m3u8']);
+  assert.equal(W.readPlaylist('not a playlist', '', ''), null);
 });
 
 console.log(process.exitCode ? 'unit tests FAILED' : `unit tests passed: ${passed}`);

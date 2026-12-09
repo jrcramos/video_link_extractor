@@ -9,5 +9,13 @@
   (async () => { await fetch('/x6/seg/init.mp4'); for (let i = 1; i <= 4; i++) await fetch(`/x6/seg/chunk-${i}.m4s`); })().catch(() => {});
   // a stream that needs a token header (module 12 sees it; the download tab must send it too)
   fetch('/x6/tok/master.m3u8', { headers: { 'X-Token': 't123' } }).catch(() => {});
+  // a player that rewrites a playlist (AES-128) and loads its own copy from a blob: (module 25: 📝 In-memory playlist)
+  fetch('/x6/ts/enc.m3u8').then((r) => r.text()).then((t) => {
+    const abs = (u) => new URL(u, `${location.origin}/x6/ts/`).href;
+    const made = t.split('\n').map((l) => (l && l[0] !== '#' ? abs(l) : l.replace(/URI="([^"]+)"/, (m, u) => `URI="${abs(u)}"`))).join('\n');
+    const x = new XMLHttpRequest();
+    x.open('GET', URL.createObjectURL(new Blob([made], { type: 'application/vnd.apple.mpegurl' })));
+    x.send();
+  }).catch(() => {});
 </script>
 </body></html>

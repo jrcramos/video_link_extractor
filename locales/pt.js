@@ -379,6 +379,18 @@ globalThis.__VLE_LOCALE__ = { lang: 'pt', texts: [
   "⚠️ Não há link para transferir.",
   "⚠️ Não foi possível ler o stream",
   "O link pode ter expirado: volta a abrir a página, carrega em reproduzir e tenta outra vez a partir da janela da extensão.",
-  "🔒 Este stream está protegido por DRM ({0}): não pode ser transferido aqui. Nada nesta extensão desencripta DRM."
+  "🔒 Este stream está protegido por DRM ({0}): não pode ser transferido aqui. Nada nesta extensão desencripta DRM.",
+  // ---- Add-on modules 23-26 (addon7-*.js)
+  "📦 Ficheiro completo",
+  "A página obteve este ficheiro em intervalos de bytes indicados no endereço (bytestart=...): este é o endereço sem eles, para o ficheiro completo. Se o servidor o recusar, usa as partes.",
+  "📝 Lista em memória",
+  "A página criou esta lista de reprodução ela própria (numa resposta de API, num endereço data: ou num blob:) em vez de a carregar de um endereço, por isso não tem link próprio: ⬇ .m3u8 guarda-a, ⬇ Transferir obtém as partes",
+  "🎯 O teu padrão",
+  "Listado porque o endereço corresponde a um dos teus padrões (⚙ Definições)",
+  "🎯 Listar também os endereços que correspondam a",
+  "Um padrão por linha: * vale por qualquer texto (example.com/api/*/stream), ou uma /expressão regular/ cujos grupos ( ), se os tiver, dão o endereço a listar. Verificado em cada pedido de uma página a partir de agora.",
+  "🙈 Esconder os links que correspondam a",
+  "Os mesmos padrões, um por linha. Os links que correspondem ficam de fora desta lista, das cópias e das exportações; continuam a ser recolhidos.",
+  "⚠️ Padrão inválido: {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

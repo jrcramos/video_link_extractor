@@ -52,9 +52,15 @@
     if (tabId < 0 || !url) return null;
     await restoreTabLinks(tabId);
     const norm = normalizeUrl(url);
-    if (!norm || !canAdd(tabId, norm) || entryFor(tabId, norm)) return null;
+    if (!norm || !canAdd(tabId, norm)) return null;
+    // a link only addon7-worker.js has found (it comes after these modules): taken over as if it had not listed it
+    const prior = entryFor(tabId, norm);
+    if (prior && !(prior.addon && prior.addon.onlyNew && prior.addon.x7)) return null;
+    if (prior) videoLinks.get(tabId).delete(drm.keyFor(norm));
     addLinkToTab(tabId, norm, opts.referer || refererFor(norm, frameUrl), '', false, opts.size || 0, '');
     const entry = entryFor(tabId, norm);
+    if (prior && !entry) { videoLinks.get(tabId).set(drm.keyFor(norm), prior); return null; } // not taken: kept as it was
+    if (entry && prior) ['drm', 'drmChecked', 'drmProbeAttempts', 'variants', 'variantsChecked', 'duration', 'live'].forEach((k) => { if (prior[k] !== undefined && entry[k] === undefined) entry[k] = prior[k]; });
     if (!entry || entry.addon || entry.segmented) return null;
     entry.addon = { ...label, source: source, onlyNew: true };
     saveTabLinksDebounced(tabId);

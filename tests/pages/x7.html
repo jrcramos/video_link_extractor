@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Add-on modules 23-26 - Test Site</title>
+</head>
+<body>
+  <h1>Add-on modules 23-26</h1>
+  <script>
+    const H = location.host;
+    // module 23: one file fetched in byte ranges named in its address (the network sniffer lists each piece)
+    fetch('/media/piece.mp4?k=1&bytestart=0&byteend=99');
+    fetch('/media/piece.mp4?k=1&bytestart=100&byteend=199');
+
+    // module 24: formats / types the network filters do not list
+    fetch('/bin/clip.mpg');                                 // .mpg served as application/octet-stream
+    fetch('/bin/talk2.wma');                                // .wma (audio)
+    fetch('/bin/oggstream');                                // application/ogg, no extension
+    fetch('/bin/dl?f=1');                                   // Content-Disposition names a .wma file
+    fetch(`http://localhost:${location.port}/bin/hls-type`, { mode: 'no-cors' }); // application/mpegurl (unreadable here)
+
+    // module 25 (a): a playlist made in the page, loaded from a blob: as hls.js does (AES-128, key at a web address)
+    const made = ['#EXTM3U', '#EXT-X-TARGETDURATION:4', `#EXT-X-KEY:METHOD=AES-128,URI="http://${H}/x7/key"`,
+      '#EXTINF:4.0,', `http://${H}/x7/mem/s1.ts`, '#EXTINF:4.0,', `http://${H}/x7/mem/s2.ts`, '#EXTINF:2.0,', `http://${H}/x7/mem/s3.ts`, '#EXT-X-ENDLIST'].join('\n');
+    const x = new XMLHttpRequest();
+    x.open('GET', URL.createObjectURL(new Blob([made], { type: 'application/vnd.apple.mpegurl' })));
+    x.responseType = 'text';
+    x.send();
+    // (b) qualities kept as text in an API answer
+    fetch('/x7/playlist.json').then((r) => r.json());
+    // (c) a data: playlist of audio pieces
+    fetch('data:application/vnd.apple.mpegurl;base64,' + btoa(['#EXTM3U', '#EXTINF:5,', `http://${H}/x7/data/a1.aac`, '#EXTINF:5,', `http://${H}/x7/data/a2.aac`, '#EXT-X-ENDLIST'].join('\n')));
+    // (d) a copy of a playlist loaded from a web address: that address is listed, the copy is not
+    fetch('/x7/abs.m3u8').then((r) => r.text()).then((t) => {
+      const y = new XMLHttpRequest();
+      y.open('GET', URL.createObjectURL(new Blob([t])));
+      y.send();
+    });
+    // (e) pieces named relative to a blob: cannot be fetched: not listed
+    const rel = new XMLHttpRequest();
+    rel.open('GET', URL.createObjectURL(new Blob(['#EXTM3U\n#EXTINF:4,\nrel/s1.ts\n#EXT-X-ENDLIST\n'])));
+    rel.send();
+
+    // module 26: listed only when your patterns say so (tests/x7.js sets them for the second visit)
+    fetch('/x7/api/media?id=5');
+    fetch('/x7/rangefile.bin?part=1');
+  </script>
+</body>
+</html>

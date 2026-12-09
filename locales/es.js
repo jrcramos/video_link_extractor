@@ -379,6 +379,18 @@ globalThis.__VLE_LOCALE__ = { lang: 'es', texts: [
   "⚠️ No hay enlace que descargar.",
   "⚠️ No se pudo leer el stream",
   "Puede que el enlace haya caducado: vuelve a abrir la página, pulsa reproducir e inténtalo de nuevo desde la ventana emergente.",
-  "🔒 Este stream está protegido con DRM ({0}): no se puede descargar aquí. Nada en esta extensión descifra DRM."
+  "🔒 Este stream está protegido con DRM ({0}): no se puede descargar aquí. Nada en esta extensión descifra DRM.",
+  // ---- Add-on modules 23-26 (addon7-*.js)
+  "📦 Archivo completo",
+  "La página descargó este archivo por rangos de bytes indicados en su dirección (bytestart=...): esta es la dirección sin ellos, para el archivo completo. Si el servidor la rechaza, usa las piezas.",
+  "📝 Lista en memoria",
+  "La página creó esta lista de reproducción ella misma (en una respuesta de API, una dirección data: o un blob:) en lugar de cargarla desde una dirección, así que no tiene enlace propio: ⬇ .m3u8 la guarda, ⬇ Descargar obtiene sus piezas",
+  "🎯 Tu patrón",
+  "Aparece porque su dirección coincide con uno de tus patrones (⚙ Ajustes)",
+  "🎯 Listar también las direcciones que coincidan con",
+  "Un patrón por línea: * equivale a cualquier texto (example.com/api/*/stream), o una /expresión regular/ cuyos grupos ( ), si los tiene, dan la dirección que se lista. Se comprueba en cada petición de una página a partir de ahora.",
+  "🙈 Ocultar los enlaces que coincidan con",
+  "Los mismos patrones, uno por línea. Los enlaces que coinciden quedan fuera de esta lista, de las copias y de las exportaciones; se siguen recogiendo.",
+  "⚠️ Patrón no válido: {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

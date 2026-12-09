@@ -379,6 +379,18 @@ globalThis.__VLE_LOCALE__ = { lang: 'de', texts: [
   "⚠️ Kein Link zum Herunterladen.",
   "⚠️ Der Stream konnte nicht gelesen werden",
   "Der Link ist vielleicht abgelaufen: öffne die Seite erneut, drück auf Abspielen und versuche es noch einmal aus dem Popup.",
-  "🔒 Dieser Stream ist DRM-geschützt ({0}): er kann hier nicht heruntergeladen werden. Nichts in dieser Erweiterung entschlüsselt DRM."
+  "🔒 Dieser Stream ist DRM-geschützt ({0}): er kann hier nicht heruntergeladen werden. Nichts in dieser Erweiterung entschlüsselt DRM.",
+  // ---- Add-on modules 23-26 (addon7-*.js)
+  "📦 Ganze Datei",
+  "Die Seite hat diese Datei in Byte-Bereichen geladen, die in ihrer Adresse stehen (bytestart=...): Das ist die Adresse ohne sie, für die ganze Datei. Lehnt der Server sie ab, nimm die Stücke.",
+  "📝 Playlist im Speicher",
+  "Die Seite hat diese Playlist selbst erzeugt (in einer API-Antwort, einer data:-Adresse oder einem blob:), statt sie von einer Adresse zu laden, also hat sie keinen eigenen Link: ⬇ .m3u8 speichert sie, ⬇ Herunterladen lädt ihre Stücke",
+  "🎯 Dein Muster",
+  "Gelistet, weil seine Adresse zu einem deiner Muster passt (⚙ Einstellungen)",
+  "🎯 Auch Adressen listen, die passen zu",
+  "Ein Muster pro Zeile: * steht für beliebigen Text (example.com/api/*/stream), oder ein /regulärer Ausdruck/, dessen ( )-Gruppen, falls vorhanden, die gelistete Adresse ergeben. Ab jetzt bei jeder Anfrage einer Seite geprüft.",
+  "🙈 Links ausblenden, die passen zu",
+  "Dieselben Muster, eines pro Zeile. Passende Links fehlen in dieser Liste, beim Kopieren und in den Exporten; gesammelt werden sie weiterhin.",
+  "⚠️ Kein gültiges Muster: {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();
