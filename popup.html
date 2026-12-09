@@ -1168,7 +1168,12 @@
       align-items: stretch;
       text-align: left;
       gap: 12px;
+      /* never taller than the popup: the rows scroll inside it instead of being cut off at the top and bottom */
+      max-height: calc(100vh - 24px);
+      overflow-y: auto;
+      box-sizing: border-box;
     }
+    .settings-modal > * { flex-shrink: 0; }
     .settings-modal .qr-title {
       max-width: none;
       text-align: center;
