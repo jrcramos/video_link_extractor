@@ -1,4 +1,4 @@
-# Video Link Extractor Pro (v6.6)
+# Video Link Extractor Pro (v6.7)
 
 A browser extension for **Chromium-based browsers** (Chrome, Edge, Brave, Opera, Vivaldi, ...) that finds the video and audio links a page uses, shows them in its popup, and lets you play, copy, export or download them.
 
