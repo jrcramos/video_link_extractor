@@ -103,6 +103,20 @@
     return false;
   };
 
+  // a numbered stream background.js grouped before a worker restart: until enough new pieces come in, only its
+  // stored card still says which pieces are its own
+  const inStoredGroup = (tabMap, fams, norm) => {
+    for (const e of tabMap.values()) {
+      const seg = e && e.segmented;
+      if (!seg || !String(e.groupKey || '').startsWith('segfam:')) continue;
+      if (fams && Array.from(fams.values()).some((f) => f.groupKey === e.groupKey)) continue; // known: checked by its members
+      if (e.url === norm || (Array.isArray(seg.urls) && seg.urls.includes(norm))) return true;
+      const [before, after] = String(seg.segmentUrlTemplate || '').split('{{segment_timestamp}}');
+      if (after !== undefined && norm.startsWith(before) && norm.endsWith(after) && /^\d+$/.test(norm.slice(before.length, norm.length - after.length))) return true;
+    }
+    return false;
+  };
+
   const coveredAlready = (tabId, urls) => {
     const tabMap = videoLinks.get(tabId) || new Map();
     const fams = tabFamilies.get(tabId);
@@ -112,7 +126,7 @@
       if (!norm) return false;
       if (tabMap.has(drm.keyFor(norm)) && !onlyNew(tabMap.get(drm.keyFor(norm)))) return true;
       if (fams) for (const fam of fams.values()) if (fam.groupKey && fam.members.has(norm)) return true;
-      return false;
+      return inStoredGroup(tabMap, fams, norm);
     }) || tabHasPlaylist(tabMap);
   };
 
@@ -127,7 +141,10 @@
     const key = `${tabId}|${stream}`;
     let state = mseStreams.get(key);
     if (!state) {
-      state = { urls: [], mime: '', frameUrl: frameUrl, skip: false };
+      // listed before a worker restart: go on from the stored card, so its first pieces are not lost
+      const listed = (videoLinks.get(tabId) || new Map()).get(groupKey);
+      const seg = listed && listed.segmented;
+      state = { urls: seg && Array.isArray(seg.urls) ? [seg.initUrl, ...seg.urls] : [], mime: (listed && listed.addon && listed.addon.mime) || '', frameUrl: frameUrl, skip: false };
       mseStreams.set(key, state);
       if (mseStreams.size > 200) mseStreams.delete(mseStreams.keys().next().value);
     }

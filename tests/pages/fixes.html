@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Long answers, late media, worker restarts - Test Site</title>
+</head>
+<body>
+  <h1>Long answers, late media, worker restarts</h1>
+  <script>
+    // What the extension reads of its copies of this page's answers: the page itself never calls clone() or a
+    // reader's read() here, so every call counted is the extension's
+    window.copies = {};
+    window.copyBytes = 0;
+    window.wholeReads = {}; // copies read with text(), which holds everything until the answer ends
+    const clone = Response.prototype.clone;
+    Response.prototype.clone = function () {
+      const p = new URL(this.url).pathname;
+      window.copies[p] = (window.copies[p] || 0) + 1;
+      const copy = clone.call(this);
+      const text = copy.text;
+      copy.text = function () { window.wholeReads[p] = (window.wholeReads[p] || 0) + 1; return text.call(this); };
+      return copy;
+    };
+    const read = ReadableStreamDefaultReader.prototype.read;
+    ReadableStreamDefaultReader.prototype.read = function () {
+      return read.call(this).then((r) => { if (r.value) window.copyBytes += r.value.byteLength; return r; });
+    };
+    // the page streams an answer and keeps nothing of it
+    window.pageBytes = {};
+    const stream = (url) => fetch(url).then((r) => r.body.pipeTo(new WritableStream({ write(c) { window.pageBytes[url] = (window.pageBytes[url] || 0) + c.byteLength; } })));
+    stream('/fix/video');  // video read piece by piece
+    stream('/fix/events'); // server events that never end
+
+    fetch('/fix/events-done').then((r) => r.text());      // server events that end, one naming a video
+    fetch('/fix/playlists.json').then((r) => r.json());   // playlists after a blank line / a byte order mark
+    const ws = new WebSocket(`ws://${location.host}/ws-late`); // 12 text messages, then FLV
+    ws.onmessage = () => {};
+
+    // players that append what they fetch: append(name, from, to) feeds pieces from..to-1 to that player
+    const players = {};
+    const player = (name) => (players[name] = players[name] || new Promise((ok) => {
+      const ms = new MediaSource();
+      const v = document.createElement('video');
+      document.body.append(v);
+      v.src = URL.createObjectURL(ms);
+      ms.addEventListener('sourceopen', () => ok(ms.addSourceBuffer('video/mp4; codecs="avc1.42E01E"')));
+    }));
+    window.append = async (name, from, to) => {
+      const sb = await player(name);
+      for (let i = from; i < to; i++) {
+        const buf = await (await fetch(name === 'numbered' ? `/seg/fix/n_${i}.mp4` : `/fix/piece/${name}/x${i}`)).arrayBuffer();
+        try { sb.appendBuffer(buf); } catch (e) {} // (the bytes are not a real video)
+      }
+    };
+    window.append('listed', 0, 6);   // the first piece and 5 more: a card
+    window.append('early', 0, 2);    // the first piece and 1 more: too few for a card yet
+    window.append('numbered', 1, 6); // numbered pieces: grouped by the network sniffer
+  </script>
+</body>
+</html>

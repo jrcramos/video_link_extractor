@@ -129,8 +129,9 @@
     } catch (e) {}
   }
 
+  const MAX_SCAN_TEXT = 5000000; // a longer text is not scanned
   function scanTextForMedia(text) {
-    if (!text || typeof text !== 'string' || text.length > 5000000) return;
+    if (!text || typeof text !== 'string' || text.length > MAX_SCAN_TEXT) return;
     const found = [];
 
     // 1. YouTube streamingData JSON Parser
@@ -180,6 +181,26 @@
     }
   });
 
+  // The text of a copy of a response, or null once it is longer than what is scanned: the copy is then let go, so
+  // an answer that streams on (server events, chat replies, live logs) is not held in memory as it grows
+  const TextDecoderOf = window.TextDecoder;
+  async function readCopy(copy) {
+    const body = copy.body;
+    if (!body || typeof body.getReader !== 'function' || typeof TextDecoderOf !== 'function') return copy.text();
+    const reader = body.getReader();
+    const decoder = new TextDecoderOf();
+    let text = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      text += decoder.decode(value, { stream: true });
+      if (text.length > MAX_SCAN_TEXT) {
+        reader.cancel().catch(() => {});
+        return null;
+      }
+    }
+  }
+
   // 1. Hook fetch API safely without interrupting errors or double-fetching
   if (typeof window.fetch === 'function') {
     const originalFetch = window.fetch;
@@ -198,8 +219,8 @@
       return originalFetch.apply(this, args).then(response => {
         try {
           if (response && typeof response.clone === 'function') {
-            const clone = response.clone();
-            const contentType = (clone.headers && typeof clone.headers.get === 'function' && clone.headers.get('content-type')) || '';
+            // (the type is read first: a copy nobody reads, of a video piece or a long download, would stay in memory)
+            const contentType = (response.headers && typeof response.headers.get === 'function' && response.headers.get('content-type')) || '';
             
             if (
               contentType.includes('json') ||
@@ -210,7 +231,8 @@
               (contentType.includes('xml') && !contentType.includes('svg')) ||
               /\.(?:mpd|m3u8|m3u)(?:[?#]|$)/i.test(response.url || '')
             ) {
-              clone.text().then(text => {
+              readCopy(response.clone()).then(text => {
+                if (text === null) return;
                 scanTextForMedia(text);
                 reportManifestDrm(text, response.url);
               }).catch(() => {});

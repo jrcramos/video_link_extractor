@@ -1527,7 +1527,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .catch(() => sendResponse({ size: 0 }));
     return true;
   }
-  return true; 
+  return false; // answered above, or a message for one of the add-on workers' own listeners
 });
 
 // Add-on detection modules (addon-worker.js): they only add links and labels, using the functions above.

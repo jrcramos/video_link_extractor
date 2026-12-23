@@ -288,7 +288,7 @@ globalThis.__VLE_I18N_KEYS__ = [
   "🧾 HAR (.har)",
   "HAR file of the selected links: the request the page made for each (method, headers, status, server). Cookies and tokens are left out.",
   // ---- Page link for yt-dlp (addon4-popup.js)
-  "🌐 This page is supported by yt-dlp, copy here the page and referal",
+  "🌐 This page is supported by yt-dlp, copy here the page and Referer",
   "Copy the page address",
   "Copy the page address and the site as Referer (URL|Ref)",
   "Copy the page address, the site as Referer and the video name (URL|Ref|Name)",

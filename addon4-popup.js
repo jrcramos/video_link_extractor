@@ -145,7 +145,7 @@
     const name = () => A.getVideoName(link.url);
     const label = document.createElement('span');
     label.className = 'x4-label';
-    label.textContent = '🌐 This page is supported by yt-dlp, copy here the page and referal';
+    label.textContent = '🌐 This page is supported by yt-dlp, copy here the page and Referer';
     const actions = document.createElement('span');
     actions.className = 'x4-actions';
     actions.append(

@@ -132,6 +132,7 @@
   const bufferOrigin = new WeakMap(); // ArrayBuffer -> URL of the response it came from
   const sourceBuffers = new WeakMap(); // SourceBuffer -> { id, mime, urls, sent, timer }
   const MSE_MAX_PIECES = 3000;
+  const MSE_RESEND_MS = 20000; // Chrome stops the idle background worker after 30 s, and what it had noted is gone
   let streamSeq = 0;
 
   function rememberBuffer(buf, url) {
@@ -143,7 +144,7 @@
   function streamOf(sb, mime) {
     let info = sourceBuffers.get(sb);
     if (!info) {
-      info = { id: `${Date.now().toString(36)}-${++streamSeq}-${Math.random().toString(36).slice(2, 8)}`, mime: String(mime || '').slice(0, 120), urls: [], sent: 0, timer: null };
+      info = { id: `${Date.now().toString(36)}-${++streamSeq}-${Math.random().toString(36).slice(2, 8)}`, mime: String(mime || '').slice(0, 120), urls: [], sent: 0, sentAt: 0, timer: null };
       sourceBuffers.set(sb, info);
     }
     return info;
@@ -157,10 +158,11 @@
     if (info.urls[info.urls.length - 1] === url || info.urls.length >= MSE_MAX_PIECES) return;
     info.urls.push(url);
     if (info.timer) return;
-    info.timer = setTimeout(() => { // in batches: only the pieces not sent yet
+    info.timer = setTimeout(() => { // in batches: only the pieces not sent yet (all of them again after a pause)
       info.timer = null;
-      const from = info.sent;
+      const from = Date.now() - info.sentAt > MSE_RESEND_MS ? 0 : info.sent;
       info.sent = info.urls.length;
+      info.sentAt = Date.now();
       emit({ module: 'mse', stream: info.id, mime: info.mime, from: from, urls: info.urls.slice(from) });
     }, 1500);
   }

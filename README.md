@@ -176,6 +176,7 @@ The `tests` folder is not part of the extension. The browser tests use Playwrigh
 - `node tests/perf.js`: the same page work timed with the old and new version.
 - `node tests/x5.js`: Deep scan, waiting players, ✓ Copied, Remember copies.
 - `node tests/x7.js`: modules 23-26: 📦 whole files, the extra formats and types, 📝 playlists made in memory (`blob:`, `data:`, an API answer; a copy of a web playlist not listed twice), 🎯 your patterns and 🙈 hidden links.
+- `node tests/fixes.js`: things that once went wrong: answers the page streams are not kept in memory, nothing is lost when Chrome stops the idle worker, media that comes late over a WebSocket, padded playlists in an API answer.
 - `node tests/x6.js`: ⬇ Download on real streams made with ffmpeg (TS + AES-128, fMP4 with separate audio, byte ranges, DASH, a token header, 🧩 pieces, live, DRM refused), checked with ffprobe.
 - `node tests/i18n.js`: the popup, player and download tab in every language, with every copied text identical to English.
 - `node tests/sites.js [url ...]`: real sites (needs the internet), old against new.

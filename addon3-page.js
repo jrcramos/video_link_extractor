@@ -135,7 +135,8 @@
 
   // =============================================================================================
   // Module 13: media streamed over a WebSocket (FLV, fragmented MP4, MPEG-TS, ...): the first few binary messages
-  // of each socket are looked at, then the listener removes itself
+  // of each socket are looked at, then the listener removes itself (also from a socket that only sends text: a
+  // player's sign-in and settings messages come before its media, so text does not count as one of the few)
   // =============================================================================================
   const wsSent = new Set();
   let wsWatched = 0;
@@ -154,6 +155,7 @@
     if (wsWatched >= 20) return;
     wsWatched++;
     let seen = 0;
+    let texts = 0;
     const stop = () => { try { ws.removeEventListener('message', onMessage); } catch (e) {} };
     const check = (u8) => {
       const format = mediaFormat(u8);
@@ -166,8 +168,9 @@
     };
     function onMessage(ev) {
       try {
-        if (++seen > 8) { stop(); return; }
         const d = messageData.call(ev); // the browser's own getter: add-on module 10 does not see this read
+        if (typeof d === 'string') { if (++texts > 1000) stop(); return; }
+        if (++seen > 8) { stop(); return; }
         if (d instanceof ArrayBuffer) check(new Uint8Array(d, 0, Math.min(400, d.byteLength)));
         else if (typeof Blob === 'function' && d instanceof Blob) d.slice(0, 400).arrayBuffer().then((b) => check(new Uint8Array(b)), () => {});
       } catch (e) {}

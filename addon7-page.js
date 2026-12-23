@@ -51,12 +51,14 @@
     fromWeb.add(hash(text));
   }
   // decided a moment later, so a copy of a playlist the page has just loaded from a web address is recognised
-  function report(text, via, base) {
-    if (sent.size >= MAX_SENT || !isPlaylist(text)) return;
+  function report(raw, via, base) {
+    if (sent.size >= MAX_SENT || !isPlaylist(raw)) return;
+    const text = raw.trimStart(); // a blank line or a byte order mark may come before #EXTM3U
     const h = hash(text);
+    const asLoaded = text === raw ? h : hash(raw);
     if (sent.has(h)) return;
     setTimeout(() => {
-      if (sent.has(h) || fromWeb.has(h) || sent.size >= MAX_SENT) return;
+      if (sent.has(h) || fromWeb.has(h) || fromWeb.has(asLoaded) || sent.size >= MAX_SENT) return;
       sent.add(h);
       emit({ module: 'memory', via: via, text: text, base: isWeb(base) ? base : '' });
     }, 500);
@@ -71,7 +73,8 @@
       const v = stack.pop();
       seen++;
       if (typeof v === 'string') {
-        if (v.length > 20 && v.charCodeAt(0) === 35 && isPlaylist(v)) report(v, 'json', base);
+        const c = v.length > 20 ? v.charCodeAt(0) : 0;
+        if ((c === 35 || c === 0xfeff || (c > 0 && c <= 32)) && isPlaylist(v)) report(v, 'json', base); // '#', a byte order mark, a blank
       } else if (v && typeof v === 'object') {
         if (Array.isArray(v)) { for (let i = 0; i < v.length && i < MAX_NODES; i++) stack.push(v[i]); }
         else { for (const k in v) { try { stack.push(v[k]); } catch (e) {} } }

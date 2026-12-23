@@ -102,6 +102,25 @@ function handler(req, res) {
   if (p === '/bin/oggstream') return send(res, 200, 'application/ogg', Buffer.alloc(64));
   if (p === '/bin/hls-type') return send(res, 200, 'application/mpegurl', fs.readFileSync(path.join(DIR, 'fixtures/media.m3u8'), 'utf8'));
   if (p === '/bin/dl') return send(res, 200, 'application/octet-stream', MP4, { 'Content-Disposition': 'attachment; filename="talk.wma"' });
+  // tests/fixes.js: long answers (30 MB; the events then stay open), playlists after a blank line / a byte order mark
+  if (p === '/fix/video' || p === '/fix/events') {
+    const events = p === '/fix/events';
+    res.writeHead(200, { 'Content-Type': events ? 'text/event-stream' : 'video/x-flv', 'Cache-Control': 'no-store' });
+    const part = events ? Buffer.from(`data: ${'x'.repeat(1024 * 1024 - 8)}\n\n`) : Buffer.alloc(1024 * 1024, 65);
+    let n = 0;
+    const more = () => {
+      while (n < 30) { n++; if (!res.write(part)) { res.once('drain', more); return; } }
+      if (!events) res.end();
+    };
+    return more();
+  }
+  if (p === '/fix/events-done') return send(res, 200, 'text/event-stream', `data: {"src":"http://${host}/fix/from-events.mp4"}\n\n`);
+  if (p === '/fix/playlists.json') {
+    const pl = (k) => `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://${host}/fix/${k}/s1.ts\n#EXTINF:4,\nhttp://${host}/fix/${k}/s2.ts\n#EXT-X-ENDLIST\n`;
+    return send(res, 200, 'application/json', JSON.stringify({ a: pl('plain'), b: `\n${pl('blank')}`, c: String.fromCharCode(0xfeff) + pl('bom') }));
+  }
+  if (p.startsWith('/fix/piece/')) return send(res, 200, 'application/octet-stream', Buffer.alloc(2000, 7));
+  if (p === '/fix/api/play') return send(res, 200, 'application/json', '{"ok":1}');
   if (p.endsWith('.jpg')) return send(res, 200, 'image/jpeg', Buffer.alloc(10));
   // Icecast-style radio: never ends, station in icy- headers
   if (p === '/radio/stream' || p === '/radio/ogg' || p === '/radio/station.mp3' || p === '/radio/station.ogg' || p === '/radio/asx-stream.mp3') {
@@ -139,6 +158,11 @@ function upgrade(req, socket) {
     const all = [];
     for (let i = 0; i < 3000; i++) all.push(frame(i % 2 ? 2 : 1, i % 2 ? bin : text));
     socket.write(Buffer.concat(all));
+    return;
+  }
+  if (req.url === '/ws-late') { // tests/fixes.js: a player's sign-in messages before its media
+    for (let i = 0; i < 12; i++) socket.write(frame(1, Buffer.from(`{"step":${i}}`)));
+    setTimeout(() => { if (!socket.destroyed) socket.write(frame(2, FLV)); }, 300);
     return;
   }
   setTimeout(() => {

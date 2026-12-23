@@ -297,14 +297,22 @@
   // address its ( ) groups give). Nothing happens while the list is empty.
   // =============================================================================================
   let rules = [];
+  let rulesLoad = null; // until the list is read: the request that wakes the worker comes before it, and waits for it
   if (R && chrome.storage && chrome.storage.local) {
-    chrome.storage.local.get({ matchRules: [] }, (res) => { rules = R.compile(res && res.matchRules).rules; });
+    rulesLoad = new Promise((resolve) => {
+      chrome.storage.local.get({ matchRules: [] }, (res) => {
+        rules = R.compile(res && res.matchRules).rules;
+        rulesLoad = null;
+        resolve();
+      });
+    });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes.matchRules) rules = R.compile(changes.matchRules.newValue).rules;
     });
   }
   const ruleOnRequest = (details) => {
     try {
+      if (rulesLoad) { rulesLoad.then(() => ruleOnRequest(details)); return; }
       if (!rules.length || details.tabId < 0 || !details.url || details.type === 'main_frame') return;
       const target = R.match(rules, details.url);
       if (!target) return;
