@@ -121,14 +121,15 @@
             try {
               if (!res || !res.ok && res.status !== 0) return;
               const type = String((res.headers && res.headers.get('content-type')) || '').toLowerCase();
+              const size = Number(res.headers && res.headers.get('content-length')) || 0;
               if (isLocal(url)) {
+                if (size > MAX_TEXT * 3) return; // a file made in memory (a whole video), too large for a playlist: not read as text
                 res.clone().text().then((t) => report(t, /^data:/i.test(url) ? 'data' : 'blob', ''), () => {});
                 return;
               }
               // (by the answer's own address: the page may have asked for a relative one)
               const at = res.url || url;
               if (!isWeb(at)) return;
-              const size = Number(res.headers && res.headers.get('content-length')) || 0;
               if (PLAYLIST_URL.test(at) || type.indexOf('mpegurl') !== -1 ||
                   (/^text\/plain/.test(type) && size > 0 && size <= MAX_TEXT)) {
                 res.clone().text().then(webPlaylist, () => {});

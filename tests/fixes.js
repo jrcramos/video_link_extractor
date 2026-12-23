@@ -1,5 +1,6 @@
 // Browser test for things that once went wrong, on tests/pages/fixes.html:
-//   - answers the page streams (video, server events) are not kept in memory by the extension's copies of them
+//   - answers the page streams (video, server events) are not kept in memory by the extension's copies of them, and a
+//     video the page made in memory is not turned into text
 //   - what a stopped worker must not lose: the pieces of a stream traced through the player, the request that wakes it
 //     and matches one of your patterns
 //   - media over a WebSocket after many text messages, playlists after a blank line / a byte order mark
@@ -37,7 +38,10 @@ async function main() {
     const seen = await page('({ copies: window.copies, copyBytes: window.copyBytes, wholeReads: window.wholeReads, pageBytes: window.pageBytes })');
     ok(seen.pageBytes['/fix/video'] === 30 * MB && !seen.copies['/fix/video'], `video read piece by piece: not copied (${seen.copies['/fix/video'] || 0} copies)`);
     ok(seen.pageBytes['/fix/events'] >= 30 * MB && seen.copyBytes < 8 * MB && !seen.wholeReads['/fix/events'], `endless server events: the copy is let go (${(seen.copyBytes / MB).toFixed(1)} of ${Math.round(seen.pageBytes['/fix/events'] / MB)} MB read)`);
+    const memory = await page('({ video: window.wholeReads[window.memory.video] || 0, playlist: window.wholeReads[window.memory.playlist] || 0 })');
+    ok(memory.video === 0, `a video the page made in memory: not read as text (${memory.video} reads)`);
     let list = await links();
+    ok(memory.playlist === 1 && list.some((l) => l.url.includes('/fix/inmemory/s1.ts#vle-memory-')), 'a playlist the page made in memory: read and listed');
     ok(list.some((l) => /\/fix\/from-events\.mp4$/.test(l.url)), 'server events that end: the video they name is listed');
 
     console.log('== late or padded media');
