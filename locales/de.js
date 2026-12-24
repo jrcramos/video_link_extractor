@@ -391,6 +391,11 @@ globalThis.__VLE_LOCALE__ = { lang: 'de', texts: [
   "Ein Muster pro Zeile: * steht für beliebigen Text (example.com/api/*/stream), oder ein /regulärer Ausdruck/, dessen ( )-Gruppen, falls vorhanden, die gelistete Adresse ergeben. Ab jetzt bei jeder Anfrage einer Seite geprüft.",
   "🙈 Links ausblenden, die passen zu",
   "Dieselben Muster, eines pro Zeile. Passende Links fehlen in dieser Liste, beim Kopieren und in den Exporten; gesammelt werden sie weiterhin.",
-  "⚠️ Kein gültiges Muster: {0}"
+  "⚠️ Kein gültiges Muster: {0}",
+  "In der Seitenleiste öffnen: Sie bleibt offen, während du die Seite benutzt",
+  "📌 Symbol in der Leiste öffnet",
+  "Die Seitenleiste bleibt neben der Seite offen und zeigt die Liste des aktiven Tabs. Das Popup schließt sich, wenn du auf die Seite klickst.",
+  "Das Popup",
+  "Die Seitenleiste"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

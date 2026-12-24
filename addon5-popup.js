@@ -399,6 +399,10 @@
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes.x5RememberCopies) setRemember(changes.x5RememberCopies.newValue);
+      // the side panel keeps a view for each tab: take over what was copied in another one
+      if (!document.documentElement.classList.contains('in-panel')) return;
+      if (changes.x5Copied && Array.isArray(changes.x5Copied.newValue)) { marks = new Set(changes.x5Copied.newValue); applyMarks(); }
+      if (area === 'local' && remember && changes.x5Recent) { recent = changes.x5Recent.newValue || []; renderRecent(); }
     });
     setTimeout(findWaiting, 1500);
   }

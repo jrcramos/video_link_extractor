@@ -395,4 +395,10 @@ globalThis.__VLE_I18N_KEYS__ = [
   "🙈 Hide links matching",
   "Same patterns, one per line. Matching links are left out of this list, the copies and the exports; they are still collected.",
   "⚠️ Not a valid pattern: {0}",
+  // ---- 📌 Side panel (addon8-popup.js)
+  "Open in the side panel: it stays open while you use the page",
+  "📌 Toolbar icon opens",
+  "The side panel stays open beside the page and shows the list of the tab you are on. The popup closes when you click the page.",
+  "The popup",
+  "The side panel",
 ];

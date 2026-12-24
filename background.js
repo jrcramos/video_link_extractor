@@ -1542,3 +1542,5 @@ try { importScripts('addon3-parse.js', 'addon3-text.js', 'addon3-worker.js'); } 
 try { importScripts('addon6-worker.js'); } catch (e) { console.warn('addon6-worker.js not loaded:', e); }
 // Add-on modules 23-26: whole files of byte-range pieces, more formats, playlists made in memory, your own patterns
 try { importScripts('addon7-rules.js', 'addon7-worker.js'); } catch (e) { console.warn('addon7 modules not loaded:', e); }
+// 📌 The side panel instead of the popup, when ⚙ Settings asks for it. Optional too.
+try { importScripts('addon8-worker.js'); } catch (e) { console.warn('addon8-worker.js not loaded:', e); }

@@ -391,6 +391,11 @@ globalThis.__VLE_LOCALE__ = { lang: 'it', texts: [
   "Uno schema per riga: * sta per qualsiasi testo (example.com/api/*/stream), oppure un'/espressione regolare/ i cui gruppi ( ), se ne ha, danno l'indirizzo da elencare. Controllato su ogni richiesta di una pagina da ora in poi.",
   "🙈 Nascondi i link che corrispondono a",
   "Stessi schemi, uno per riga. I link corrispondenti restano fuori da questo elenco, dalle copie e dalle esportazioni; vengono comunque raccolti.",
-  "⚠️ Schema non valido: {0}"
+  "⚠️ Schema non valido: {0}",
+  "Apri nel pannello laterale: resta aperto mentre usi la pagina",
+  "📌 L'icona della barra apre",
+  "Il pannello laterale resta aperto accanto alla pagina e mostra l'elenco della scheda attiva. La finestra dell'estensione si chiude quando fai clic sulla pagina.",
+  "La finestra dell'estensione",
+  "Il pannello laterale"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

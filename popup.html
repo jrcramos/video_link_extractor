@@ -124,6 +124,16 @@
       transition: background 0.2s ease, color 0.2s ease;
     }
     
+    /* In the side panel (panel.html): as wide and as high as the panel */
+    html.in-panel, html.in-panel body { width: 100%; max-width: none; min-height: 0; height: 100%; max-height: none; }
+    html.in-panel .container { overflow-y: auto; }
+    html.in-panel .header, html.in-panel .controls { flex-wrap: wrap; }
+    html.in-panel .controls { flex-shrink: 1; position: relative; }
+    html.in-panel .dropdown { position: static; } /* the Export menu opens inside the panel, wherever its button is */
+    html.in-panel .filter-pills { flex-wrap: wrap; flex-shrink: 1; }
+    html.in-panel .x3-what { white-space: normal; }
+    html.in-panel #links-container { max-height: none; min-height: 260px; }
+
     .container {
       padding: 10px 12px;
       display: flex;
@@ -1393,6 +1403,7 @@
   <script src="addon6-popup.js"></script>
   <script src="addon7-rules.js"></script>
   <script src="addon7-popup.js"></script>
+  <script src="addon8-popup.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

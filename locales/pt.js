@@ -391,6 +391,11 @@ globalThis.__VLE_LOCALE__ = { lang: 'pt', texts: [
   "Um padrão por linha: * vale por qualquer texto (example.com/api/*/stream), ou uma /expressão regular/ cujos grupos ( ), se os tiver, dão o endereço a listar. Verificado em cada pedido de uma página a partir de agora.",
   "🙈 Esconder os links que correspondam a",
   "Os mesmos padrões, um por linha. Os links que correspondem ficam de fora desta lista, das cópias e das exportações; continuam a ser recolhidos.",
-  "⚠️ Padrão inválido: {0}"
+  "⚠️ Padrão inválido: {0}",
+  "Abrir no painel lateral: fica aberto enquanto a página é usada",
+  "📌 O ícone da barra abre",
+  "O painel lateral fica aberto ao lado da página e mostra a lista do separador ativo. A janela da extensão fecha-se com um clique na página.",
+  "A janela da extensão",
+  "O painel lateral"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

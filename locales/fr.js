@@ -391,6 +391,11 @@ globalThis.__VLE_LOCALE__ = { lang: 'fr', texts: [
   "Un motif par ligne : * remplace n'importe quel texte (example.com/api/*/stream), ou une /expression régulière/ dont les groupes ( ), s'il y en a, donnent l'adresse à lister. Vérifié sur chaque requête d'une page à partir de maintenant.",
   "🙈 Masquer les liens correspondant à",
   "Mêmes motifs, un par ligne. Les liens correspondants sont exclus de cette liste, des copies et des exports ; ils sont toujours collectés.",
-  "⚠️ Motif non valide : {0}"
+  "⚠️ Motif non valide : {0}",
+  "Ouvrir dans le panneau latéral : il reste ouvert pendant que vous utilisez la page",
+  "📌 L'icône de la barre ouvre",
+  "Le panneau latéral reste ouvert à côté de la page et affiche la liste de l'onglet actif. La fenêtre de l'extension se ferme quand vous cliquez sur la page.",
+  "La fenêtre de l'extension",
+  "Le panneau latéral"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

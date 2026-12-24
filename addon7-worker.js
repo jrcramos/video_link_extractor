@@ -76,28 +76,7 @@
   // The network sniffer lists each piece as a link of its own, each one part of the file; this adds the address
   // without the range, which is the whole file. The pieces stay listed as before.
   // =============================================================================================
-  const RANGE_PAIRS = [['bytestart', 'byteend'], ['byte_start', 'byte_end']];
-  const RANGE_SINGLE = ['bytes', 'byterange'];
-  const wholeFileUrl = (raw) => {
-    let u;
-    try { u = new URL(raw); } catch (e) { return ''; }
-    let changed = false;
-    RANGE_PAIRS.forEach(([start, end]) => {
-      if (!/^\d+$/.test(u.searchParams.get(start) || '')) return;
-      if (u.searchParams.has(end) && !/^\d*$/.test(u.searchParams.get(end) || '')) return;
-      u.searchParams.delete(start);
-      u.searchParams.delete(end);
-      changed = true;
-    });
-    RANGE_SINGLE.forEach((p) => {
-      if (!/^\d+-\d*$/.test(u.searchParams.get(p) || '')) return;
-      u.searchParams.delete(p);
-      changed = true;
-    });
-    if (!changed) return '';
-    u.hash = '';
-    return u.href;
-  };
+  const wholeFileUrl = R ? R.wholeFileUrl : () => ''; // addon7-rules.js
   const wholeFileOnAnswer = (details) => {
     try {
       if (details.tabId < 0 || !details.url || !isOk(details) || CHUNK_URL_RE.test(details.url)) return;

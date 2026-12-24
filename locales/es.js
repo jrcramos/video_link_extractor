@@ -391,6 +391,11 @@ globalThis.__VLE_LOCALE__ = { lang: 'es', texts: [
   "Un patrón por línea: * equivale a cualquier texto (example.com/api/*/stream), o una /expresión regular/ cuyos grupos ( ), si los tiene, dan la dirección que se lista. Se comprueba en cada petición de una página a partir de ahora.",
   "🙈 Ocultar los enlaces que coincidan con",
   "Los mismos patrones, uno por línea. Los enlaces que coinciden quedan fuera de esta lista, de las copias y de las exportaciones; se siguen recogiendo.",
-  "⚠️ Patrón no válido: {0}"
+  "⚠️ Patrón no válido: {0}",
+  "Abrir en el panel lateral: sigue abierto mientras usas la página",
+  "📌 El icono de la barra abre",
+  "El panel lateral sigue abierto junto a la página y muestra la lista de la pestaña en la que estás. La ventana emergente se cierra al hacer clic en la página.",
+  "La ventana emergente",
+  "El panel lateral"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

@@ -32,9 +32,10 @@ Open a page with a video, then click the extension's icon. Each link the page us
 ### The list
 - **One list per page.** When the tab goes to another page, the list starts over; going **Back** brings the old list back (the last 3 pages of each tab are kept). **Clear** empties the tab.
 - **Live.** While the popup is open, new links appear as they are found, and the popup follows the tab to its next page. A ▶ Play preview keeps playing.
+- **📌 Side panel.** The popup closes when you click the page. **📌** opens the same list in Chrome's side panel instead: it stays open while you use the page and shows the list of the tab you are on. The last 5 tabs keep their ticks, filter and search; a ▶ Play preview ends when you leave its tab. (Chrome 116 or newer.)
 - **One card per video.** A stream fetched as many numbered pieces is one **🧩 segments** card, not hundreds. A master playlist lists its qualities under **📶 N tracks**.
 - **Filters:** All, 🎬 Streams (HLS / DASH), 🎥 Videos, 🎵 Audio, ⏱ Short (up to a minute, or under 500 KB: UI sounds, previews, ads), 💬 Subs, 🧩 Embeds, 🔒 DRM. Plus **search** (URL, domain, file name) and **sort** (quality, newest, oldest).
-- **⭐ Best only:** when a video comes in several qualities, only the best one is ticked, so Copy and the exports give one link per video. Boxes you tick by hand stay as you set them.
+- **⭐ Best only:** when a video comes in several qualities, only the best one is ticked, so Copy and the exports give one link per video. The pieces of a file that is listed whole (**📦 Whole file**) are unticked too. Boxes you tick by hand stay as you set them.
 
 ### Card buttons
 
@@ -99,6 +100,7 @@ The **⚙** button next to the sort selector. Kept in this browser (`chrome.stor
 | **🌐 Language** | **Auto** (default: the browser's language, else English), English, Español, Português, Français, Deutsch, Italiano, Русский, 中文 (简体), 日本語, 한국어. The popup, the player and the download tab. Links, names and everything copied or exported stay exactly as they are. |
 | **▶ Play opens** | **In the popup** (default) or **In a new tab**: a player tab with the link's own Referer, so it keeps playing whatever you open next. |
 | **📱 Mobile scan** | **⚡ Smart** (default: when nothing is found in 5 s), **🔄 Always**, **⏸ Off** (only when you press 📱 Mobile). |
+| **📌 Toolbar icon opens** | **The popup** (default) or **The side panel**. |
 | **🔢 Count on the toolbar icon** | On (default) / off. |
 | **📋 Remember copies** | Off (default) / on: keep the last 20 copies (🕘) and the ✓ Copied marks after the browser closes. Off deletes them. |
 | **🚫 Don't scan this site** / **Sites not scanned** | Empty by default. A listed site (`example.com` also covers its subdomains) gets no scanning at all; the popup says **⏸ Not scanning this site** with a button to take it off the list. |
@@ -165,6 +167,7 @@ The original detection lives in `background.js`, `content.js`, `inject.js` and `
 | `addon5-popup.js` | 🔎 Deep, players waiting for a click, ✓ Copied, 🕘 Recent |
 | `addon6-*.js`, `download.html`, `download.js` | ⬇ Download and its tab |
 | `addon7-*.js` | the whole file of byte-range pieces, more formats and types, playlists made in memory, your patterns to list / hide (modules 23-26) |
+| `addon8-*.js`, `panel.html`, `panel.js` | the 📌 side panel: one `popup.html?tab=<id>` view per tab |
 | `player*.js`, `player.html` | the player tab |
 | `i18n.js`, `locales/` | the languages: `locales/keys.js` holds the English texts, each `locales/<code>.js` the same texts in the same order. New texts go at the end of all of them. With English, `i18n.js` does nothing. |
 
@@ -176,6 +179,7 @@ The `tests` folder is not part of the extension. The browser tests use Playwrigh
 - `node tests/perf.js`: the same page work timed with the old and new version.
 - `node tests/x5.js`: Deep scan, waiting players, ✓ Copied, Remember copies.
 - `node tests/x7.js`: modules 23-26: 📦 whole files, the extra formats and types, 📝 playlists made in memory (`blob:`, `data:`, an API answer; a copy of a web playlist not listed twice), 🎯 your patterns and 🙈 hidden links.
+- `node tests/x8.js`: ⭐ Best only with files fetched in pieces, and the 📌 side panel (Chrome's real one): following the tabs, kept ticks, a narrow panel, the toolbar icon setting.
 - `node tests/fixes.js`: things that once went wrong: answers the page streams are not kept in memory, nothing is lost when Chrome stops the idle worker, media that comes late over a WebSocket, padded playlists in an API answer.
 - `node tests/x6.js`: ⬇ Download on real streams made with ffmpeg (TS + AES-128, fMP4 with separate audio, byte ranges, DASH, a token header, 🧩 pieces, live, DRM refused), checked with ffprobe.
 - `node tests/i18n.js`: the popup, player and download tab in every language, with every copied text identical to English.

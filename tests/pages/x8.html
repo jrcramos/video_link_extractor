@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Best only, side panel - Test Site</title>
+</head>
+<body>
+  <script>
+    // x8.html: one video in two qualities, each fetched in named byte ranges, and a file fetched whole
+    // x8.html?page=<name>: one file of that name
+    const page = new URLSearchParams(location.search).get('page');
+    if (page) document.title = `Page ${page} - Test Site`;
+    const files = page ? [`${page}.mp4`] : ['clip_720p.mp4?bytestart=0&byteend=99', 'clip_720p.mp4?bytestart=100&byteend=199',
+      'clip_1080p.mp4?bytestart=0&byteend=99', 'clip_1080p.mp4?bytestart=100&byteend=199', 'single.mp4'];
+    (async () => { for (const f of files) await fetch('/media/x8/' + f).then((r) => r.arrayBuffer()); })();
+  </script>
+</body>
+</html>

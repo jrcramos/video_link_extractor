@@ -641,17 +641,25 @@ document.addEventListener('DOMContentLoaded', () => {
     return { score: score + (variantsByUrl.has(item.url) ? 0.5 : 0), size: getMediaSize(item) };
   }
 
-  // Best only: in each group, unticks everything but the best quality. Only touches links it unticked itself
-  // and never a box the user set by hand; turning it off ticks those again. A group whose best cannot be told
-  // (same quality, sizes unknown) is left alone.
+  // Best only: in each group, unticks everything but the best quality; also the pieces of a file that is listed whole.
+  // Only touches links it unticked itself and never a box the user set by hand; turning it off ticks those again. A group
+  // whose best cannot be told (same quality, sizes unknown) is left alone.
   const BEST_ONLY_KEY = 'bestOnly';
   let bestOnly = false;
   const autoUnticked = new Set();
   const userTouched = new Set();
   function applyBestOnly() {
     if (!bestOnly) return;
+    const untick = (item) => {
+      if (userTouched.has(item.url) || !selectedUrls.has(item.url)) return;
+      selectedUrls.delete(item.url);
+      autoUnticked.add(item.url);
+    };
     const groups = new Map();
     currentLinks.forEach((item) => {
+      // Add-on (module 23): one byte range of a file that is listed whole too (📦): never the best of anything
+      const whole = X7 ? X7.wholeFileUrl(item.url) : '';
+      if (whole && itemByUrl.has(whole)) { untick(item); return; }
       const key = qualityGroupKey(item);
       if (!key) return;
       if (!groups.has(key)) groups.set(key, []);
@@ -664,13 +672,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const [first, second] = ranked;
       if (first.r.score === second.r.score && (!first.r.size || !second.r.size || first.r.size === second.r.size)) return;
       ranked.forEach(({ item }, i) => {
-        if (userTouched.has(item.url)) return;
-        if (i === 0) {
-          if (autoUnticked.delete(item.url)) selectedUrls.add(item.url);
-        } else if (selectedUrls.has(item.url)) {
-          selectedUrls.delete(item.url);
-          autoUnticked.add(item.url);
-        }
+        if (i > 0) untick(item);
+        else if (!userTouched.has(item.url) && autoUnticked.delete(item.url)) selectedUrls.add(item.url);
       });
     });
   }
@@ -2207,6 +2210,7 @@ document.addEventListener('DOMContentLoaded', () => {
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (tabId !== currentTabId) return;
     if (changeInfo.url !== undefined) {
+      if (PANEL_TAB) drmProbed.clear(); // the side panel stays open for many pages: each gets its own checks
       currentPageUrl = (tab && tab.url) || changeInfo.url || currentPageUrl;
       currentVideoName = '';
       topMediaNames = [];
@@ -2227,9 +2231,16 @@ document.addEventListener('DOMContentLoaded', () => {
   // Expiry countdowns move on while the popup stays open
   setInterval(refreshAllCards, 60000);
 
+  // The tab whose links are listed: the active one, or the one the side panel names (panel.js)
+  const PANEL_TAB = Number(new URLSearchParams(location.search).get('tab')) || 0;
+  function findTab(fn) {
+    if (PANEL_TAB) chrome.tabs.get(PANEL_TAB, (tab) => fn(chrome.runtime.lastError || !tab ? [] : [tab]));
+    else chrome.tabs.query({ active: true, currentWindow: true }, fn);
+  }
+
   // Request links for active tab
   function requestLinks() {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    findTab((tabs) => {
       if (!tabs || tabs.length === 0) return;
       currentTabId = tabs[0].id;
       currentPageUrl = tabs[0].url || '';

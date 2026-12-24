@@ -69,5 +69,30 @@
 
   const matches = (rules, url) => !!(rules && rules.length && typeof url === 'string' && rules.some((r) => { r.re.lastIndex = 0; return r.re.test(url); }));
 
-  root.__VLE_X7_RULES__ = Object.freeze({ compile, clean, match, matches, MAX_RULES });
+  // Module 23: the address of the whole file for a piece whose address names its bytes (?bytestart=0&byteend=812345),
+  // or '' for any other address. Also tells the popup's ⭐ Best only which links are pieces of a listed file.
+  const RANGE_PAIRS = [['bytestart', 'byteend'], ['byte_start', 'byte_end']];
+  const RANGE_SINGLE = ['bytes', 'byterange'];
+  const wholeFileUrl = (raw) => {
+    let u;
+    try { u = new URL(raw); } catch (e) { return ''; }
+    let changed = false;
+    RANGE_PAIRS.forEach(([start, end]) => {
+      if (!/^\d+$/.test(u.searchParams.get(start) || '')) return;
+      if (u.searchParams.has(end) && !/^\d*$/.test(u.searchParams.get(end) || '')) return;
+      u.searchParams.delete(start);
+      u.searchParams.delete(end);
+      changed = true;
+    });
+    RANGE_SINGLE.forEach((p) => {
+      if (!/^\d+-\d*$/.test(u.searchParams.get(p) || '')) return;
+      u.searchParams.delete(p);
+      changed = true;
+    });
+    if (!changed) return '';
+    u.hash = '';
+    return u.href;
+  };
+
+  root.__VLE_X7_RULES__ = Object.freeze({ compile, clean, match, matches, wholeFileUrl, MAX_RULES });
 })(typeof globalThis !== 'undefined' ? globalThis : self);

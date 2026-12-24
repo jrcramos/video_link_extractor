@@ -96,5 +96,5 @@
     }
   }
 
-  globalThis.__VLE_X7_POPUP__ = { init, visible };
+  globalThis.__VLE_X7_POPUP__ = { init, visible, wholeFileUrl: R.wholeFileUrl };
 })();
