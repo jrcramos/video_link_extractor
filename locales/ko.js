@@ -422,6 +422,10 @@ globalThis.__VLE_LOCALE__ = { lang: 'ko', texts: [
   "리디렉션 전 원본 URL 복사",
   "원본 URL과 Referer 복사 (URL|Ref)",
   "원본 URL, Referer 및 동영상 이름 복사 (URL|Ref|Name)",
-  "원본 URL용 yt-dlp 명령 복사"
+  "원본 URL용 yt-dlp 명령 복사",
+  // Subtitle download tracks (download.js)
+  "자막 트랙 {0}개",
+  "자막 트랙 {0}개",
+  "자막 {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

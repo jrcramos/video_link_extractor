@@ -422,6 +422,10 @@ globalThis.__VLE_LOCALE__ = { lang: 'ru', texts: [
   "Копировать исходный URL до перенаправления",
   "Копировать исходный URL и Referer (URL|Ref)",
   "Копировать исходный URL, Referer и название видео (URL|Ref|Name)",
-  "Копировать команду yt-dlp для исходного URL"
+  "Копировать команду yt-dlp для исходного URL",
+  // Subtitle download tracks (download.js)
+  "{0} дорожка субтитров",
+  "{0} дорожек субтитров",
+  "Субтитры {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

@@ -19,7 +19,7 @@
   const PARSE = globalThis.__VLE_X3_PARSE__ || null;
   const PARALLEL = 6;
   const TRIES = 4;
-  const MIME = { ts: 'video/mp2t', mp4: 'video/mp4', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'video/webm' };
+  const MIME = { ts: 'video/mp2t', mp4: 'video/mp4', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'video/webm', vtt: 'text/vtt', ttml: 'application/ttml+xml', srt: 'application/x-subrip' };
   const BIG = 1.5 * 1024 * 1024 * 1024; // above this, saving to a folder as it downloads is suggested
 
   // the page's language (i18n.js): T('text {0}', value) is the text in that language, with the values filled in
@@ -126,7 +126,7 @@
         out.master = true;
         const a = attrs(line.slice(18));
         const res = /^(\d+)x(\d+)$/.exec(a.RESOLUTION || '');
-        pendingVariant = { bw: parseInt(a['AVERAGE-BANDWIDTH'] || a.BANDWIDTH, 10) || 0, w: res ? +res[1] : 0, h: res ? +res[2] : 0, codecs: a.CODECS || '', audio: a.AUDIO || '', fps: parseFloat(a['FRAME-RATE']) || 0 };
+        pendingVariant = { bw: parseInt(a['AVERAGE-BANDWIDTH'] || a.BANDWIDTH, 10) || 0, w: res ? +res[1] : 0, h: res ? +res[2] : 0, codecs: a.CODECS || '', audio: a.AUDIO || '', subtitles: a.SUBTITLES || '', fps: parseFloat(a['FRAME-RATE']) || 0 };
       } else if (line.startsWith('#EXT-X-MEDIA:')) {
         const a = attrs(line.slice(13));
         out.media.push({ type: String(a.TYPE || '').toUpperCase(), group: a['GROUP-ID'] || '', name: a.NAME || '', lang: a.LANGUAGE || '', url: a.URI ? resolve(a.URI, base) : '', isDefault: /^YES$/i.test(a.DEFAULT || '') });
@@ -202,8 +202,47 @@
     return crypto.subtle.decrypt({ name: 'AES-CBC', iv: iv }, await k, buf);
   }
 
+  // Strip spoofed image/padding prefix before 0x47 sync bytes on disguised MPEG-TS segments (module 28)
+  function stripSpoofedTs(buf) {
+    if (!buf || buf.byteLength < 380) return buf;
+    const u = new Uint8Array(buf);
+    if (u[0] === 0x47) return buf;
+    const at4 = String.fromCharCode(u[4], u[5], u[6], u[7]);
+    if (/^(?:ftyp|styp|moof|moov|sidx)$/.test(at4)) return buf;
+    if (u[0] === 0x1a && u[1] === 0x45 && u[2] === 0xdf && u[3] === 0xa3) return buf;
+    const max = Math.min(64, u.length - 377);
+    for (let k = 1; k <= max; k++) {
+      if (u[k] === 0x47 && u[k + 188] === 0x47 && u[k + 376] === 0x47) return buf.slice(k);
+    }
+    return buf;
+  }
+
+  // Strip repeated WEBVTT header on chunk 2+ when merging segmented HLS/DASH WebVTT subtitles
+  const utf8Dec = new TextDecoder('utf-8');
+  const utf8Enc = new TextEncoder();
+  function mergeVttChunk(buf, index) {
+    if (index <= 0) return buf;
+    const text = utf8Dec.decode(buf);
+    if (!/^\uFEFF?\s*WEBVTT\b/.test(text)) return buf;
+    const body = text.replace(/^\uFEFF?\s*WEBVTT[^\n]*(?:\r?\n[^\r\n]+)*\r?\n\r?\n/, '');
+    if (!body.trim()) return new ArrayBuffer(0);
+    return utf8Enc.encode('\n' + body).buffer;
+  }
+
+  function subtitleExtOf(buf, url) {
+    try {
+      const head = utf8Dec.decode(buf.slice(0, 256)).trimStart();
+      if (/^\uFEFF?WEBVTT\b/.test(head)) return 'vtt';
+      if (/^(?:<\?xml|<tt\b)/i.test(head)) return 'ttml';
+      if (/^\uFEFF?\d+\r?\n\d{2}:\d{2}:\d{2},\d{3}\s*-->/.test(head)) return 'srt';
+    } catch (e) {}
+    const m = /\.(vtt|srt|ttml|dfxp|ass|ssa)(?:[?#]|$)/i.exec(url || '');
+    return m ? m[1].toLowerCase() : 'vtt';
+  }
+
   // The file type of a stream from its first bytes
-  function containerOf(buf, audio) {
+  function containerOf(buf, audio, subtitle, url) {
+    if (subtitle) return subtitleExtOf(buf, url);
     const u = new Uint8Array(buf.slice(0, 16));
     const at4 = String.fromCharCode(u[4], u[5], u[6], u[7]);
     if (u[0] === 0x47) return 'ts';
@@ -310,8 +349,8 @@
       view.stats.textContent = [`${pct}%`, T('{0} pieces', `${doneCount}/${segs.length}`), sizeText(bytes), speed ? `${sizeText(speed)}/s` : '', eta ? T('{0} left', timeText(eta)) : ''].filter(Boolean).join(' · ');
     };
 
-    const openSink = async (first) => {
-      if (!ext) ext = containerOf(first, job.audio);
+    const openSink = async (first, segUrl) => {
+      if (!ext) ext = containerOf(first, job.audio, job.subtitle, segUrl);
       job.ext = ext;
       job.file = `${job.filename}.${ext}`;
       view.name.textContent = `${job.label} → ${job.file}`;
@@ -327,12 +366,13 @@
       while (results.has(next)) {
         const { seg, buf } = results.get(next);
         results.delete(next);
-        if (!sink) await openSink(buf);
+        if (!sink) await openSink(buf, seg.url);
         if (seg.map && (!writtenMap || writtenMap.url !== seg.map.url || JSON.stringify(writtenMap.range) !== JSON.stringify(seg.map.range))) {
           await sink.write(await fetchBytes(seg.map.url, seg.map.range, ctrl.signal));
           writtenMap = seg.map;
         }
-        await sink.write(buf);
+        const piece = job.subtitle ? mergeVttChunk(buf, next) : buf;
+        if (piece.byteLength) await sink.write(piece);
         next++;
       }
     };
@@ -351,6 +391,7 @@
         try {
           let buf = await fetchBytes(seg.url, seg.range, ctrl.signal);
           buf = await decrypt(buf, seg, ctrl.signal);
+          if (!job.subtitle) buf = stripSpoofedTs(buf);
           bytes += buf.byteLength;
           doneCount++;
           results.set(i, { seg, buf });
@@ -516,7 +557,7 @@
 
   // the commands that turn the saved files into one .mp4
   function finished(jobs) {
-    const video = jobs.find((j) => !j.audio);
+    const video = jobs.find((j) => !j.audio && !j.subtitle);
     const audio = jobs.find((j) => j.audio);
     const q = (s) => `"${String(s).replace(/"/g, '_')}"`;
     let cmd = '';
@@ -565,9 +606,11 @@
     const variants = pl.variants.slice().sort((a, b) => (b.h - a.h) || (b.bw - a.bw));
     if (!variants.length) { fail(T('⚠️ This playlist lists no qualities.')); return; }
     const audios = pl.media.filter((m) => m.type === 'AUDIO');
+    const subs = pl.media.filter((m) => m.type === 'SUBTITLES' && m.url);
     let durGuess = 0;
-    const vRow = choiceRow('Quality', variants.map((v) => ({ text: qualityText(v) })), () => fillAudio());
+    const vRow = choiceRow('Quality', variants.map((v) => ({ text: qualityText(v) })), () => { fillAudio(); fillSubs(); });
     const aRow = choiceRow('Audio', [], null);
+    const sRow = subs.length ? choiceRow('Subtitles', [], null) : null;
     const fillAudio = () => {
       const v = variants[+vRow.sel.value];
       const group = audios.filter((m) => m.group === v.audio && m.url);
@@ -589,8 +632,31 @@
       aRow.sel.disabled = !opts.length;
       aRow.group = opts;
     };
+    const fillSubs = () => {
+      if (!sRow) return;
+      const v = variants[+vRow.sel.value];
+      const matched = v.subtitles ? subs.filter((m) => m.group === v.subtitles) : subs;
+      const opts = matched.length ? matched : subs;
+      sRow.sel.replaceChildren();
+      opts.forEach((m, i) => {
+        const o = el('option', '', [m.name, m.lang].filter(Boolean).join(' · ') || T('Subtitle {0}', i + 1));
+        o.value = String(i);
+        sRow.sel.appendChild(o);
+      });
+      const none = el('option', '', T('None'));
+      none.value = '-1';
+      sRow.sel.appendChild(none);
+      const d = opts.findIndex((m) => m.isDefault);
+      sRow.sel.value = String(d >= 0 ? d : 0);
+      sRow.group = opts;
+    };
     fillAudio();
-    sub([T(variants.length === 1 ? '{0} quality' : '{0} qualities', variants.length), audios.length ? T(audios.length === 1 ? '{0} audio track' : '{0} audio tracks', audios.length) : ''].filter(Boolean).join(' · '));
+    fillSubs();
+    sub([
+      T(variants.length === 1 ? '{0} quality' : '{0} qualities', variants.length),
+      audios.length ? T(audios.length === 1 ? '{0} audio track' : '{0} audio tracks', audios.length) : '',
+      subs.length ? T(subs.length === 1 ? '{0} subtitle track' : '{0} subtitle tracks', subs.length) : ''
+    ].filter(Boolean).join(' · '));
     // the length, for the size estimate: from the best quality's playlist
     fetchText(variants[0].url).then((t) => { durGuess = parseHls(t, variants[0].url).segments.reduce((s, x) => s + x.dur, 0); refreshEstimate(); }).catch(() => {});
 
@@ -598,9 +664,14 @@
       pick: async () => {
         const v = variants[+vRow.sel.value];
         const a = aRow.group && aRow.group.length ? aRow.group[+aRow.sel.value] : null;
-        let vt, at;
+        const s = sRow && sRow.group && +sRow.sel.value >= 0 ? sRow.group[+sRow.sel.value] : null;
+        let vt, at, st;
         try {
-          [vt, at] = await Promise.all([fetchText(v.url), a ? fetchText(a.url) : Promise.resolve('')]);
+          [vt, at, st] = await Promise.all([
+            fetchText(v.url),
+            a ? fetchText(a.url) : Promise.resolve(''),
+            s ? fetchText(s.url) : Promise.resolve('')
+          ]);
         } catch (err) {
           throw new Error(`${T('⚠️ The playlist could not be read')}${err && err.status ? ` (HTTP ${err.status})` : ''}.`);
         }
@@ -615,10 +686,17 @@
         if (ap && ap.segments.length) {
           jobs.push({ label: `${T('Audio')} · ${[a.name, a.lang].filter(Boolean).join(' · ') || T('Audio')}`, filename: `${baseName}${q}_audio${a.lang ? `-${safeName(a.lang)}` : ''}`, audio: true, segments: ap.segments, live: live ? { url: a.url } : null, target: ap.target, ext: ap.segments[0].map ? 'm4a' : '' });
         }
+        if (s && st) {
+          const sp = /^#EXTM3U/m.test(st.trimStart()) ? parseHls(st, s.url) : { segments: [{ url: s.url, dur: 0, range: null, key: null, map: null, seq: 0 }] };
+          if (sp.segments.length) {
+            const slabel = [s.name, s.lang].filter(Boolean).join(' · ') || T('Subtitle');
+            jobs.push({ label: `${T('Subtitle')} · ${slabel}`, filename: `${baseName}${q}${s.lang ? `.${safeName(s.lang)}` : ''}`, audio: false, subtitle: true, noDur: true, segments: sp.segments, live: null, ext: '' });
+          }
+        }
         return jobs;
       }
     };
-    showChoices([vRow.row, aRow.row], () => { const v = variants[+vRow.sel.value]; return v && v.bw && durGuess ? (v.bw * durGuess) / 8 : 0; });
+    showChoices([vRow.row, aRow.row].concat(sRow ? [sRow.row] : []), () => { const v = variants[+vRow.sel.value]; return v && v.bw && durGuess ? (v.bw * durGuess) / 8 : 0; });
   }
 
   async function startDash() {
@@ -631,15 +709,23 @@
     const usable = (t) => t.url || PARSE.dashSegments(t, 1).length;
     const videos = info.tracks.filter((t) => t.kind === 'video' && usable(t)).sort((a, b) => (b.height - a.height) || (b.bandwidth - a.bandwidth));
     const audios = info.tracks.filter((t) => t.kind === 'audio' && usable(t)).sort((a, b) => b.bandwidth - a.bandwidth);
-    if (!videos.length && !audios.length) { fail(T('⚠️ No track of this manifest has addresses the downloader can list.')); return; }
+    const subs = info.tracks.filter((t) => t.kind === 'subtitle' && usable(t));
+    if (!videos.length && !audios.length && !subs.length) { fail(T('⚠️ No track of this manifest has addresses the downloader can list.')); return; }
     const vt = (t) => qualityText({ h: t.height, w: t.width, bw: t.bandwidth, fps: t.fps, codecs: t.codecs });
     const at = (t) => [t.language, t.bandwidth ? `${Math.round(t.bandwidth / 1000)} kb/s` : '', t.codecs ? t.codecs.split('.')[0] : ''].filter(Boolean).join(' · ') || T('Audio');
+    const stLabel = (t, i) => [t.language, t.id, t.codecs ? t.codecs.split('.')[0] : ''].filter(Boolean).join(' · ') || T('Subtitle {0}', i + 1);
     const rows = [];
     const vRow = videos.length ? choiceRow('Video', videos.map((t) => ({ text: vt(t) })).concat([{ text: T('None') }])) : null;
     const aRow = audios.length ? choiceRow('Audio', audios.map((t) => ({ text: at(t) })).concat([{ text: T('None') }])) : null;
+    const sRow = subs.length ? choiceRow('Subtitles', subs.map((t, i) => ({ text: stLabel(t, i) })).concat([{ text: T('None') }])) : null;
     if (vRow) rows.push(vRow.row);
     if (aRow) rows.push(aRow.row);
-    sub(`${T('{0} video', videos.length)} · ${T(audios.length === 1 ? '{0} audio track' : '{0} audio tracks', audios.length)}`);
+    if (sRow) rows.push(sRow.row);
+    sub([
+      T('{0} video', videos.length),
+      T(audios.length === 1 ? '{0} audio track' : '{0} audio tracks', audios.length),
+      subs.length ? T(subs.length === 1 ? '{0} subtitle track' : '{0} subtitle tracks', subs.length) : ''
+    ].filter(Boolean).join(' · '));
     const durOf = (t) => (t.url ? 0 : PARSE.dashSegments(t).reduce((s, p) => s + p.segments.reduce((x, y) => x + (y.dur || 0), 0), 0));
     const segmentsOf = (t) => {
       if (t.url) return [{ url: t.url, dur: 0, range: null, key: null, map: null, seq: 0 }];
@@ -652,8 +738,10 @@
         const jobs = [];
         const v = vRow && +vRow.sel.value < videos.length ? videos[+vRow.sel.value] : null;
         const a = aRow && +aRow.sel.value < audios.length ? audios[+aRow.sel.value] : null;
+        const s = sRow && +sRow.sel.value < subs.length ? subs[+sRow.sel.value] : null;
         if (v) jobs.push({ label: `${T('Video')} · ${vt(v)}`, filename: `${baseName}${v.height ? `_${v.height}p` : ''}`, audio: false, segments: segmentsOf(v), live: null, ext: v.url ? '' : 'mp4' });
         if (a) jobs.push({ label: `${T('Audio')} · ${at(a)}`, filename: `${baseName}_audio${a.language ? `-${safeName(a.language)}` : ''}`, audio: true, segments: segmentsOf(a), live: null, ext: a.url ? '' : 'm4a' });
+        if (s) jobs.push({ label: `${T('Subtitle')} · ${stLabel(s, +sRow.sel.value)}`, filename: `${baseName}${s.language ? `.${safeName(s.language)}` : ''}`, audio: false, subtitle: true, noDur: true, segments: segmentsOf(s), live: null, ext: '' });
         return jobs;
       }
     };

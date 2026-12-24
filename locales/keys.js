@@ -428,4 +428,8 @@ globalThis.__VLE_I18N_KEYS__ = [
   "Copy original URL and Referer (URL|Ref)",
   "Copy original URL, Referer and video name (URL|Ref|Name)",
   "Copy yt-dlp command for the original URL",
+  // Subtitle download tracks (download.js)
+  "{0} subtitle track",
+  "{0} subtitle tracks",
+  "Subtitle {0}"
 ];

@@ -91,6 +91,8 @@ async function main() {
     ok(!!find(links, /player\.mux\.com\/EcHgOK9coz5K4rjSwOkoE7Y7O01201YMIC200RI6lNxnhs$/), 'JSON-LD Mux embed detected');
     ok(!!find(links, /framatube\.org\/videos\/embed\/9db9f3f1-9b54-44ed-9e91-461d262d2205$/), 'data-litespeed-src PeerTube embed detected');
     ok(!!find(links, /iframe\.videodelivery\.net\/e7bd2dd67e0f8860b4ae81e33a966049$/), 'Cloudflare Stream embed detected');
+    ok(!!find(links, /iframe\.mediadelivery\.net\/embed\/12345\/01234567-89ab-cdef-0123-456789abcdef$/), 'Bunny Stream embed detected');
+    ok(!!find(links, /loom\.com\/embed\/0123456789abcdef0123456789abcdef$/), 'Loom embed detected');
     ok(!!find(links, /\/media\/closed-shadow\.mp4$/), 'Closed Shadow DOM <video> detected');
     const abrGroups = links.filter((l) => l.groupKey && l.groupKey.startsWith('segfam:') && /\/x9\/abr\//.test(l.url));
     ok(abrGroups.length === 2, `ABR quality switch forms 2 separate segment cards (got ${abrGroups.length})`);
@@ -119,7 +121,7 @@ async function main() {
     ok(subCat === 'Subtitle', `.ass card categorised as Subtitle (${subCat})`);
 
     const resolveCount = await p.ev(`Array.from(document.querySelectorAll('.link-card button')).filter((b) => b.textContent === '🔍 Resolve').length`);
-    ok(resolveCount >= 3, `🔍 Resolve buttons shown on new embeds (${resolveCount})`);
+    ok(resolveCount >= 5, `🔍 Resolve buttons shown on new embeds incl. Bunny & Loom (${resolveCount})`);
 
     ok(b.errors.length === 0, `no script errors${b.errors.length ? ': ' + JSON.stringify(b.errors).slice(0, 400) : ''}`);
   } finally {

@@ -52,7 +52,23 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentSortMode = 'quality'; // Default: Highest Quality First
   const selectedUrls = new Set(); // Stores explicitly selected URLs (all selected by default)
   const seenUrls = new Set(); // URLs already listed once in this popup (auto-selected only the first time)
-  const activeHlsPlayers = new Map(); // cardId -> Hls instance
+  const activeHlsPlayers = new Map(); // cardId -> { destroy() } (Hls.js or dash.js wrapper)
+  let dashLoadPromise = null;
+  function loadDashJs() {
+    if (window.dashjs && typeof window.dashjs.MediaPlayer === 'function') return Promise.resolve(window.dashjs);
+    if (dashLoadPromise) return dashLoadPromise;
+    dashLoadPromise = new Promise((resolve) => {
+      try {
+        if (!window.dashjs) window.dashjs = { skipAutoCreate: true };
+        const s = document.createElement('script');
+        s.src = (chrome && chrome.runtime && chrome.runtime.getURL) ? chrome.runtime.getURL('dash.all.min.js') : 'dash.all.min.js';
+        s.onload = () => resolve(window.dashjs && typeof window.dashjs.MediaPlayer === 'function' ? window.dashjs : null);
+        s.onerror = () => { dashLoadPromise = null; resolve(null); };
+        (document.head || document.documentElement).appendChild(s);
+      } catch (e) { dashLoadPromise = null; resolve(null); }
+    });
+    return dashLoadPromise;
+  }
   let currentTabDrm = null; // page-level DRM evidence from the background worker (EME usage, DRM manifests, ...)
   const drmProbed = new Set(); // link URLs already checked for DRM during this popup session
   const segmentedByUrl = new Map(); // entry url -> segmented-stream description (see background applySegmentedSignal)
@@ -256,7 +272,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const params = new URLSearchParams({
       src: url, ref: referer || '', title: cardTitleFor(url) || '', poster: poster || '', kind: kind,
       drm: typeInfo.isDrm ? (typeInfo.drmProvider || 'DRM') : '',
-      name: getVideoName(url), ytdlp: ytdlpCommand(url, referer)
+      name: getVideoName(url), ytdlp: ytdlpCommand(url, referer),
+      ...(Number.isInteger(currentTabId) && currentTabId >= 0 ? { tab: String(currentTabId) } : {})
     });
     const page = `${chrome.runtime.getURL('player.html')}?${params.toString()}`;
     const open = (tab) => chrome.tabs.create(tab ? { url: page, index: tab.index + 1, openerTabId: tab.id } : { url: page }, (created) => {
@@ -1980,7 +1997,17 @@ document.addEventListener('DOMContentLoaded', () => {
               }
             };
 
+            const showPreviewError = (html) => {
+              if (!previewBox || previewBox.querySelector('.preview-note-error')) return;
+              const errBox = document.createElement('div');
+              errBox.className = 'preview-note preview-note-error';
+              errBox.style.color = '#fca5a5';
+              errBox.innerHTML = html;
+              previewBox.appendChild(errBox);
+            };
+
             const isHlsStream = url.includes('.m3u8') || url.includes('format=hls') || url.includes('format=m3u8') || url.includes('/hls/') || typeInfo.isHls;
+            const isDashStream = !isHlsStream && (typeInfo.isDash || /\.mpd(?:[?#]|$)|[?&](?:format|type|output)=(?:mpd|dash)(?:&|$)/i.test(url));
 
             if (isHlsStream && window.Hls && Hls.isSupported()) {
               const hls = new Hls({
@@ -2008,13 +2035,7 @@ document.addEventListener('DOMContentLoaded', () => {
                       } else {
                         try { hls.destroy(); } catch (e) {}
                         activeHlsPlayers.delete(cardId);
-                        const errBox = document.createElement('div');
-                        errBox.className = 'preview-note preview-note-error';
-                        errBox.style.color = '#fca5a5';
-                        errBox.innerHTML = `⚠️ <strong>Stream Playback Blocked</strong>: Server rejected browser popup connection (403/CORS).<br>Use <strong>[⬇ Save]</strong> to download directly, or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong>.`;
-                        if (!previewBox.querySelector('.preview-note-error')) {
-                          previewBox.appendChild(errBox);
-                        }
+                        showPreviewError(`⚠️ <strong>Stream Playback Blocked</strong>: Server rejected browser popup connection (403/CORS).<br>Use <strong>[⬇ Save]</strong> to download directly, or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong>.`);
                       }
                       break;
                     case Hls.ErrorTypes.MEDIA_ERROR:
@@ -2024,16 +2045,46 @@ document.addEventListener('DOMContentLoaded', () => {
                     default:
                       try { hls.destroy(); } catch (e) {}
                       activeHlsPlayers.delete(cardId);
-                      const errBox = document.createElement('div');
-                      errBox.className = 'preview-note preview-note-error';
-                      errBox.style.color = '#fca5a5';
-                      errBox.innerHTML = `⚠️ <strong>Stream Key Error</strong>: This stream uses protected session keys or tokens.<br>Use <strong>[⬇ Save]</strong> to download directly, or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong>.`;
-                      if (!previewBox.querySelector('.preview-note-error')) {
-                        previewBox.appendChild(errBox);
-                      }
+                      showPreviewError(`⚠️ <strong>Stream Key Error</strong>: This stream uses protected session keys or tokens.<br>Use <strong>[⬇ Save]</strong> to download directly, or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong>.`);
                       break;
                   }
                 }
+              });
+            } else if (isDashStream) {
+              const boxRef = previewBox;
+              loadDashJs().then((dashjs) => {
+                if (!boxRef.isConnected || previewBox !== boxRef) return;
+                if (!dashjs || (typeof dashjs.supportsMediaSource === 'function' && !dashjs.supportsMediaSource())) {
+                  const note = document.createElement('div');
+                  note.className = 'preview-note';
+                  note.textContent = 'DASH Stream (.mpd): For best quality & multi-track audio, use [yt-dlp] or [⬇ Save].';
+                  boxRef.appendChild(note);
+                  return;
+                }
+                const dp = dashjs.MediaPlayer().create();
+                try { dp.updateSettings({ debug: { logLevel: (dashjs.Debug && dashjs.Debug.LOG_LEVEL_NONE) || 0 } }); } catch (e) {}
+                activeHlsPlayers.set(cardId, { destroy: () => { try { dp.reset(); } catch (e) {} } });
+                const E = dashjs.MediaPlayer.events || {};
+                let started = false;
+                const tryPlay = () => { if (!started) { started = true; attemptPlay(); } };
+                if (E.STREAM_INITIALIZED) dp.on(E.STREAM_INITIALIZED, tryPlay);
+                if (E.CAN_PLAY) dp.on(E.CAN_PLAY, tryPlay);
+                if (E.ERROR) {
+                  dp.on(E.ERROR, (ev) => {
+                    console.warn('DASH stream error:', ev);
+                    const msg = String((ev && ev.error && (ev.error.message || ev.error.code)) || (ev && ev.error) || '');
+                    if (/keySystem|drm|protect|encrypt/i.test(msg) || typeInfo.isDrm) {
+                      try { dp.reset(); } catch (e) {}
+                      activeHlsPlayers.delete(cardId);
+                      showPreviewError(`🔒 <strong>DRM-protected</strong>: the popup player can't decrypt this ${typeInfo.drmProvider || 'DRM'} stream.<br>Play it in a DRM-capable player instead.`);
+                    } else if (!ev || !ev.error || ev.error.code === 25 || ev.error.code === 27 || ev.error.code === 28 || /download|manifest|capability|media/i.test(msg)) {
+                      try { dp.reset(); } catch (e) {}
+                      activeHlsPlayers.delete(cardId);
+                      showPreviewError(`⚠️ <strong>Stream Playback Blocked</strong>: Server rejected browser popup connection (403/CORS).<br>Use <strong>[⬇ Save]</strong> to download directly, or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong>.`);
+                    }
+                  });
+                }
+                dp.initialize(videoEl, url, false);
               });
             } else {
               videoEl.src = url;
@@ -2042,24 +2093,11 @@ document.addEventListener('DOMContentLoaded', () => {
               }, { once: true });
               videoEl.addEventListener('error', (e) => {
                 console.warn('Video element error:', e, videoEl.error);
-                const errBox = document.createElement('div');
-                errBox.className = 'preview-note preview-note-error';
-                errBox.style.color = '#fca5a5';
-                errBox.innerHTML = `⚠️ <strong>Media Error</strong>: Server rejected direct playback.<br>Use <strong>[⬇ Save]</strong> or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong>.`;
-                if (!previewBox.querySelector('.preview-note-error')) {
-                  previewBox.appendChild(errBox);
-                }
+                showPreviewError(`⚠️ <strong>Media Error</strong>: Server rejected direct playback.<br>Use <strong>[⬇ Save]</strong> or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong>.`);
               });
             }
 
             previewBox.appendChild(videoEl);
-
-            if (typeInfo.isDash) {
-              const note = document.createElement('div');
-              note.className = 'preview-note';
-              note.textContent = 'DASH Stream (.mpd): For best quality & multi-track audio, use [yt-dlp] or [⬇ Save].';
-              previewBox.appendChild(note);
-            }
           }
 
           card.appendChild(previewBox);
@@ -2067,14 +2105,26 @@ document.addEventListener('DOMContentLoaded', () => {
           previewBtn.classList.add('active');
         };
 
-        chrome.runtime.sendMessage({
-          action: 'preparePreview',
-          mediaUrl: url,
-          refererUrl: refererOf()
-        }, () => {
-          void chrome.runtime.lastError; // the worker may be restarting: playback is still tried
-          startPlayback();
-        });
+        const sendPrepare = (headers) => {
+          chrome.runtime.sendMessage({
+            action: 'preparePreview',
+            mediaUrl: url,
+            refererUrl: refererOf(),
+            headers: headers
+          }, () => {
+            void chrome.runtime.lastError; // the worker may be restarting: playback is still tried
+            startPlayback();
+          });
+        };
+        if (Number.isInteger(currentTabId) && currentTabId >= 0) {
+          chrome.runtime.sendMessage({ action: 'x3Info', tabId: currentTabId, urls: [url] }, (res) => {
+            void chrome.runtime.lastError;
+            const h = res && res.items && res.items[url] && Array.isArray(res.items[url].h) ? res.items[url].h : [];
+            sendPrepare(h);
+          });
+        } else {
+          sendPrepare([]);
+        }
       }
     });
 

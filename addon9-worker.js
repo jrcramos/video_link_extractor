@@ -473,7 +473,7 @@
   chrome.webRequest.onCompleted.addListener(clearReq, { urls: ['<all_urls>'], types: ['xmlhttprequest', 'media', 'other'] });
   chrome.webRequest.onErrorOccurred.addListener(clearReq, { urls: ['<all_urls>'], types: ['xmlhttprequest', 'media', 'other'] });
 
-  // ---- Extra embed resolvers (Cloudflare Stream, Mux, PeerTube, Vidyard)
+  // ---- Extra embed resolvers (Cloudflare Stream, Mux, Bunny Stream, PeerTube, Loom, Vidyard)
   async function getText(url, referer) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
@@ -490,6 +490,78 @@
     const t = await getText(url, referer);
     if (!t) return null;
     try { return JSON.parse(t); } catch (e) { return null; }
+  }
+  async function postJson(url, referer) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      return await withProbeReferer(url, referer, async () => {
+        const res = await fetch(url, {
+          method: 'POST', credentials: 'include', cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' }, body: '{}', signal: ctrl.signal
+        });
+        if (!res.ok) return null;
+        const text = await res.text();
+        if (text.length > 3000000) return null;
+        try { return JSON.parse(text); } catch (e) { return null; }
+      });
+    } catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+
+  const cleanExtractedUrl = (u) => String(u || '').replace(/[\\"'),;]+$/, '').trim();
+  const unescapeEmbedText = (s) => decodeEntities(String(s || '').replace(/\\u002[fF]/g, '/').replace(/\\u0026/g, '&').replace(/\\\//g, '/'));
+
+  function parseBunnyHtml(html) {
+    if (typeof html !== 'string' || !html) return [];
+    const text = unescapeEmbedText(html);
+    const seen = new Set();
+    const out = [];
+    const push = (raw, extra = {}) => {
+      const u = cleanExtractedUrl(raw);
+      if (!httpUrl(u) || seen.has(u)) return;
+      seen.add(u);
+      const isBunnyCdn = /\.(?:b-cdn\.net|mediadelivery\.net)(?:\/|$)/i.test(u);
+      out.push({ url: u, ...(isBunnyCdn ? { referer: 'https://iframe.mediadelivery.net/' } : {}), ...extra });
+    };
+    const hlsRe = /https?:\/\/[^\s"'<>\\]+\.m3u8(?:[^\s"'<>\\]*)/gi;
+    const mp4Re = /https?:\/\/[^\s"'<>\\]+\/(?:play_\d+p|original)[^\s"'<>\\]*\.mp4(?:[^\s"'<>\\]*)/gi;
+    const srcRe = /<source\b[^>]*\bsrc=["'](https?:\/\/[^"']+\.(?:m3u8|mp4)[^"']*)["']/gi;
+    const capRe = /https?:\/\/[^\s"'<>\\]+\/captions\/[^\s"'<>\\]+\.(?:vtt|srt)(?:[^\s"'<>\\]*)/gi;
+    let m;
+    while ((m = hlsRe.exec(text))) push(m[0], { type: 'application/x-mpegURL' });
+    while ((m = mp4Re.exec(text))) push(m[0]);
+    while ((m = srcRe.exec(text))) push(m[1], /\.m3u8(?:[?#]|$)/i.test(m[1]) ? { type: 'application/x-mpegURL' } : {});
+    while ((m = capRe.exec(text))) push(m[0], { mediaKind: 'subtitle' });
+    return out;
+  }
+
+  function parseLoomData(items) {
+    const list = Array.isArray(items) ? items : [items];
+    const seen = new Set();
+    const out = [];
+    const push = (raw) => {
+      const u = cleanExtractedUrl(raw);
+      if (!httpUrl(u) || seen.has(u)) return;
+      seen.add(u);
+      const item = { url: u };
+      if (/\.m3u8(?:[?#]|$)/i.test(u)) item.type = 'application/x-mpegURL';
+      else if (/\.(?:vtt|srt)(?:[?#]|$)/i.test(u)) item.mediaKind = 'subtitle';
+      out.push(item);
+    };
+    for (const entry of list) {
+      if (!entry) continue;
+      if (typeof entry === 'object') {
+        for (const k of ['url', 'transcoded_url', 'raw_url', 'cdn_url', 'captions_source_url']) {
+          if (typeof entry[k] === 'string') push(unescapeEmbedText(entry[k]));
+        }
+      } else if (typeof entry === 'string') {
+        const text = unescapeEmbedText(entry);
+        const re = /https?:\/\/cdn\.loom\.com\/sessions\/[^\s"'<>\\]+\.(?:m3u8|mp4|vtt|srt)(?:[^\s"'<>\\]*)/gi;
+        let m;
+        while ((m = re.exec(text))) push(m[0]);
+      }
+    }
+    return out;
   }
 
   const EXTRA_PROVIDERS = [
@@ -513,6 +585,17 @@
       }
     },
     {
+      name: 'Bunny Stream',
+      re: /^https?:\/\/(?:iframe|player)\.mediadelivery\.net\/(?:embed|play)\/(\d+)\/([a-f0-9-]{8,})/i,
+      run: async (m, url, ref) => {
+        let qs = '';
+        try { qs = new URL(url).search || ''; } catch (e) {}
+        const html = await getText(`https://iframe.mediadelivery.net/embed/${m[1]}/${m[2]}${qs}`, ref);
+        const out = parseBunnyHtml(html);
+        return out.length ? out : null;
+      }
+    },
+    {
       name: 'PeerTube',
       re: /^https?:\/\/([^/]+)\/videos\/embed\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9]{22})(?:[?#]|$)/i,
       run: async (m, url, ref) => {
@@ -524,6 +607,25 @@
           (Array.isArray(pl && pl.files) ? pl.files : []).forEach((f) => f && f.fileUrl && out.push({ url: f.fileUrl }));
         });
         (Array.isArray(data.files) ? data.files : []).forEach((f) => f && f.fileUrl && out.push({ url: f.fileUrl }));
+        return out.length ? out : null;
+      }
+    },
+    {
+      name: 'Loom',
+      re: /^https?:\/\/(?:www\.)?loom\.com\/(?:embed|share)\/([a-f0-9]{32}|[\w-]{8,})/i,
+      run: async (m, url, ref) => {
+        const id = m[1];
+        const loomRef = `https://www.loom.com/embed/${id}`;
+        const [transcoded, raw] = await Promise.all([
+          postJson(`https://www.loom.com/api/campaigns/sessions/${id}/transcoded-url`, loomRef),
+          postJson(`https://www.loom.com/api/campaigns/sessions/${id}/raw-url`, loomRef)
+        ]);
+        const sources = [transcoded, raw];
+        if (!parseLoomData(sources).length) {
+          const html = await getText(loomRef, ref);
+          if (html) sources.push(html);
+        }
+        const out = parseLoomData(sources);
         return out.length ? out : null;
       }
     },
@@ -565,7 +667,8 @@
       if (!u) continue;
       const label = { resolvedFrom: hit.p.name };
       if (/mpegurl|^hls$/i.test(f.type || '') && !MANIFEST_EXT.test(u)) label.manifest = 'hls';
-      if (await addNew(tabId, u, '', 'resolved', label, { referer: referer })) added++;
+      if (f.mediaKind === 'subtitle' || SUB_EXT_RE.test(u)) label.mediaKind = 'subtitle';
+      if (await addNew(tabId, u, '', 'resolved', label, { referer: f.referer || referer })) added++;
     }
     return { found: found.length, added: added };
   }
@@ -686,5 +789,5 @@
     return false;
   });
 
-  self.__VLE_X9_WORKER__ = Object.freeze({ detectMagic, decodeEntities });
+  self.__VLE_X9_WORKER__ = Object.freeze({ detectMagic, decodeEntities, parseBunnyHtml, parseLoomData });
 })();

@@ -739,8 +739,10 @@ if (chrome.declarativeNetRequest && chrome.declarativeNetRequest.updateDynamicRu
   chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [1001, 1002] }).catch(() => {});
 }
 
-// Set session declarativeNetRequest rules for in-popup video/image preview with custom referer and CORS headers
-const setPreviewRefererRule = async (mediaUrl, refererUrl) => {
+// Set session declarativeNetRequest rules for in-popup video/image preview with custom referer, optional
+// module 12 auth/token headers, and CORS headers
+const PREVIEW_NOT_SET = /^(?:host|content-length|connection|keep-alive|transfer-encoding|upgrade|range|if-.*|referer|accept-encoding|te|trailer|expect|sec-.*|proxy-.*)$/i;
+const setPreviewRefererRule = async (mediaUrl, refererUrl, extraHeaders) => {
   if (!chrome.declarativeNetRequest) return;
   if (!mediaUrl || typeof mediaUrl !== 'string' || mediaUrl.startsWith('blob:') || mediaUrl.startsWith('data:')) return;
   try {
@@ -761,10 +763,16 @@ const setPreviewRefererRule = async (mediaUrl, refererUrl) => {
       refUrl = refOrigin + '/';
     }
 
-    const requestHeaders = [
-      { header: 'Referer', operation: 'set', value: refUrl },
-      { header: 'Origin', operation: 'set', value: refOrigin }
-    ];
+    const buildReqHeaders = (extra) => {
+      const map = new Map([['referer', ['Referer', refUrl]], ['origin', ['Origin', refOrigin]]]);
+      (Array.isArray(extra) ? extra : []).slice(0, 30).forEach((h) => {
+        if (!Array.isArray(h) || typeof h[0] !== 'string' || typeof h[1] !== 'string') return;
+        const name = h[0].trim();
+        if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/.test(name) || PREVIEW_NOT_SET.test(name)) return;
+        map.set(name.toLowerCase(), [name, h[1].replace(/[\r\n]+/g, ' ').slice(0, 8000)]);
+      });
+      return [...map.values()].map(([header, value]) => ({ header, operation: 'set', value }));
+    };
 
     const responseHeaders = [
       { header: 'Access-Control-Allow-Origin', operation: 'set', value: '*' },
@@ -773,17 +781,11 @@ const setPreviewRefererRule = async (mediaUrl, refererUrl) => {
     ];
 
     const extId = (chrome.runtime && chrome.runtime.id) ? chrome.runtime.id : '';
-    // Session rules (gone on browser restart). Rule 1002 only matches requests made outside any tab (the popup
-    // player, this worker), so the Referer / CORS headers never leak into the pages you browse.
-    const rules = [
+    const buildRules = (reqHeaders) => [
       {
         id: 1001,
         priority: 2,
-        action: {
-          type: 'modifyHeaders',
-          requestHeaders: requestHeaders,
-          responseHeaders: responseHeaders
-        },
+        action: { type: 'modifyHeaders', requestHeaders: reqHeaders, responseHeaders: responseHeaders },
         condition: {
           urlFilter: '*',
           ...(extId ? { initiatorDomains: [extId] } : {}),
@@ -793,11 +795,7 @@ const setPreviewRefererRule = async (mediaUrl, refererUrl) => {
       {
         id: 1002,
         priority: 1,
-        action: {
-          type: 'modifyHeaders',
-          requestHeaders: requestHeaders,
-          responseHeaders: responseHeaders
-        },
+        action: { type: 'modifyHeaders', requestHeaders: reqHeaders, responseHeaders: responseHeaders },
         condition: {
           urlFilter: `||${parsedMedia.hostname}`,
           tabIds: [chrome.tabs.TAB_ID_NONE],
@@ -806,10 +804,17 @@ const setPreviewRefererRule = async (mediaUrl, refererUrl) => {
       }
     ];
 
-    await chrome.declarativeNetRequest.updateSessionRules({
-      removeRuleIds: [1001, 1002],
-      addRules: rules
-    });
+    try {
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [1001, 1002],
+        addRules: buildRules(buildReqHeaders(extraHeaders))
+      });
+    } catch (e) {
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [1001, 1002],
+        addRules: buildRules(buildReqHeaders([]))
+      });
+    }
   } catch (err) {
     console.error('Failed to update preview referer rule:', err);
   }
@@ -1505,9 +1510,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
     sendResponse({ success: true, mode: mobileScanMode });
   }
-  // From popup: enable preview referer and CORS rules
+  // From popup: enable preview referer, optional module 12 headers, and CORS rules
   else if (request.action === 'preparePreview') {
-    setPreviewRefererRule(request.mediaUrl, request.refererUrl).then(() => {
+    setPreviewRefererRule(request.mediaUrl, request.refererUrl, request.headers).then(() => {
       sendResponse({ success: true });
     });
     return true;

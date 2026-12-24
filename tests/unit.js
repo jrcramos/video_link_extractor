@@ -310,4 +310,33 @@ test('modules 28/32/33: binary magic-byte sniffing & HTML entity decoding', () =
   assert.equal(x9.decodeEntities('http:&#x2F;&#x2F;example.test&#47;a.mp4?x=1&amp;y=2'), 'http://example.test/a.mp4?x=1&y=2');
 });
 
+test('module 34: Bunny Stream & Loom embed response parsers', () => {
+  const bunnyHtml = `
+    <script>var cfg = {"hls":"https:\\/\\/vz-abc123-456.b-cdn.net\\/01234567-89ab-cdef-0123-456789abcdef\\/playlist.m3u8?token=tok1&amp;expires=999"};</script>
+    <video><source src="https://vz-abc123-456.b-cdn.net/01234567-89ab-cdef-0123-456789abcdef/play_720p.mp4" type="video/mp4">
+    <track src="https://vz-abc123-456.b-cdn.net/01234567-89ab-cdef-0123-456789abcdef/captions/en.vtt"></video>
+  `;
+  const bunny = x9.parseBunnyHtml(bunnyHtml).map((x) => ({ ...x }));
+  assert.equal(bunny.length, 3);
+  assert.equal(bunny[0].url, 'https://vz-abc123-456.b-cdn.net/01234567-89ab-cdef-0123-456789abcdef/playlist.m3u8?token=tok1&expires=999');
+  assert.equal(bunny[0].type, 'application/x-mpegURL');
+  assert.equal(bunny[0].referer, 'https://iframe.mediadelivery.net/');
+  assert.equal(bunny[1].url, 'https://vz-abc123-456.b-cdn.net/01234567-89ab-cdef-0123-456789abcdef/play_720p.mp4');
+  assert.equal(bunny[2].mediaKind, 'subtitle');
+
+  const loomJson = x9.parseLoomData([
+    { url: 'https://cdn.loom.com/sessions/transcoded/abc123.mp4?Expires=999' },
+    { url: 'https://cdn.loom.com/sessions/raw/abc123.m3u8' }
+  ]).map((x) => ({ ...x }));
+  assert.equal(loomJson.length, 2);
+  assert.equal(loomJson[0].url, 'https://cdn.loom.com/sessions/transcoded/abc123.mp4?Expires=999');
+  assert.equal(loomJson[1].type, 'application/x-mpegURL');
+
+  const loomHtml = x9.parseLoomData(`{"hls":"https:\\u002F\\u002Fcdn.loom.com\\u002Fsessions\\u002Ftranscoded\\u002Fxyz.m3u8?k=1\\u0026v=2","caps":"https://cdn.loom.com/sessions/captions/xyz.vtt"}`).map((x) => ({ ...x }));
+  assert.equal(loomHtml.length, 2);
+  assert.equal(loomHtml[0].url, 'https://cdn.loom.com/sessions/transcoded/xyz.m3u8?k=1&v=2');
+  assert.equal(loomHtml[0].type, 'application/x-mpegURL');
+  assert.equal(loomHtml[1].mediaKind, 'subtitle');
+});
+
 console.log(process.exitCode ? 'unit tests FAILED' : `unit tests passed: ${passed}`);

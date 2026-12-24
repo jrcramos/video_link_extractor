@@ -9,6 +9,7 @@
   const title = params.get('title') || '';
   const poster = params.get('poster') || '';
   const kind = params.get('kind') || 'video';
+  const pageTab = parseInt(params.get('tab'), 10);
   const drm = (params.get('drm') || '').replace(/[^\w .-]/g, '').slice(0, 40); // shown in a note: plain text only
 
   const stage = document.getElementById('stage');
@@ -91,6 +92,20 @@
       }
     };
 
+    const loadDashJs = () => {
+      if (window.dashjs && typeof window.dashjs.MediaPlayer === 'function') return Promise.resolve(window.dashjs);
+      return new Promise((resolve) => {
+        try {
+          if (!window.dashjs) window.dashjs = { skipAutoCreate: true };
+          const s = document.createElement('script');
+          s.src = (chrome && chrome.runtime && chrome.runtime.getURL) ? chrome.runtime.getURL('dash.all.min.js') : 'dash.all.min.js';
+          s.onload = () => resolve(window.dashjs && typeof window.dashjs.MediaPlayer === 'function' ? window.dashjs : null);
+          s.onerror = () => resolve(null);
+          (document.head || document.documentElement).appendChild(s);
+        } catch (e) { resolve(null); }
+      });
+    };
+
     if (kind === 'hls' && window.Hls && Hls.isSupported()) {
       const hls = new Hls({ enableWorker: false, lowLatencyMode: false, backBufferLength: 90 });
       hls.loadSource(src);
@@ -115,6 +130,34 @@
         }
       });
       window.addEventListener('pagehide', () => { try { hls.destroy(); } catch (e) {} });
+    } else if (kind === 'dash') {
+      loadDashJs().then((dashjs) => {
+        if (!dashjs || (typeof dashjs.supportsMediaSource === 'function' && !dashjs.supportsMediaSource())) {
+          note('DASH Stream (.mpd): For best quality &amp; multi-track audio, use [yt-dlp] or [⬇ Save].', false);
+          return;
+        }
+        const dp = dashjs.MediaPlayer().create();
+        try { dp.updateSettings({ debug: { logLevel: (dashjs.Debug && dashjs.Debug.LOG_LEVEL_NONE) || 0 } }); } catch (e) {}
+        const E = dashjs.MediaPlayer.events || {};
+        let started = false;
+        const tryPlay = () => { if (!started) { started = true; attemptPlay(); } };
+        if (E.STREAM_INITIALIZED) dp.on(E.STREAM_INITIALIZED, tryPlay);
+        if (E.CAN_PLAY) dp.on(E.CAN_PLAY, tryPlay);
+        if (E.ERROR) {
+          dp.on(E.ERROR, (ev) => {
+            const msg = String((ev && ev.error && (ev.error.message || ev.error.code)) || (ev && ev.error) || '');
+            if (/keySystem|drm|protect|encrypt/i.test(msg) || drm) {
+              try { dp.reset(); } catch (e) {}
+              note(`🔒 <strong>DRM-protected</strong>: this player can't decrypt this ${drm || 'DRM'} stream.<br>Play it in a DRM-capable player instead.`, true);
+            } else if (!ev || !ev.error || ev.error.code === 25 || ev.error.code === 27 || ev.error.code === 28 || /download|manifest|capability|media/i.test(msg)) {
+              try { dp.reset(); } catch (e) {}
+              note('⚠️ <strong>Stream Playback Blocked</strong>: Server rejected the connection (403/CORS).<br>Use <strong>[⬇ Save]</strong> to download directly, or copy with <strong>[+ Ref]</strong> / <strong>[yt-dlp]</strong> in the popup.', true);
+            }
+          });
+        }
+        dp.initialize(videoEl, src, false);
+        window.addEventListener('pagehide', () => { try { dp.reset(); } catch (e) {} });
+      });
     } else {
       videoEl.src = src;
       videoEl.addEventListener('canplay', attemptPlay, { once: true });
@@ -123,16 +166,30 @@
       });
     }
     stage.appendChild(videoEl);
-    if (kind === 'dash') note('DASH Stream (.mpd): For best quality &amp; multi-track audio, use [yt-dlp] or [⬇ Save].', false);
   };
 
-  // the link's Referer on this tab's requests first, then play (play anyway if that fails)
-  try {
-    chrome.runtime.sendMessage({ action: 'preparePlayerTab', mediaUrl: src, refererUrl: ref }, () => {
-      void chrome.runtime.lastError;
+  // the link's Referer (and any module 12 auth/token headers) on this tab's requests first, then play
+  const prepareAndStart = (headers) => {
+    try {
+      chrome.runtime.sendMessage({ action: 'preparePlayerTab', mediaUrl: src, refererUrl: ref, headers: headers }, () => {
+        void chrome.runtime.lastError;
+        start();
+      });
+    } catch (e) {
       start();
-    });
-  } catch (e) {
-    start();
+    }
+  };
+  if (Number.isInteger(pageTab) && pageTab >= 0) {
+    try {
+      chrome.runtime.sendMessage({ action: 'x3Info', tabId: pageTab, urls: [src] }, (res) => {
+        void chrome.runtime.lastError;
+        const h = res && res.items && res.items[src] && Array.isArray(res.items[src].h) ? res.items[src].h : [];
+        prepareAndStart(h);
+      });
+    } catch (e) {
+      prepareAndStart([]);
+    }
+  } else {
+    prepareAndStart([]);
   }
 })();

@@ -13,8 +13,11 @@
   const ownRule = (r) => r && r.id >= RULE_BASE && r.id < RULE_BASE + RULE_SPAN;
   const ruleOfTab = (rules, tabId) => rules.find((r) => ownRule(r) && r.condition && Array.isArray(r.condition.tabIds) && r.condition.tabIds.includes(tabId));
 
-  // Same Referer / Origin as the popup player uses for this link (see setPreviewRefererRule in background.js)
-  const headersFor = (mediaUrl, refererUrl) => {
+  // headers a rule may not set, or that the browser must set itself
+  const NOT_SET = /^(?:host|content-length|connection|keep-alive|transfer-encoding|upgrade|range|if-.*|referer|accept-encoding|te|trailer|expect|sec-.*|proxy-.*)$/i;
+
+  // Same Referer / Origin as the popup player uses, plus any module 12 request headers captured for this link
+  const headersFor = (mediaUrl, refererUrl, extra) => {
     const media = new URL(mediaUrl);
     let refOrigin = '';
     let refUrl = '';
@@ -25,11 +28,15 @@
       refOrigin = `https://${media.hostname}`;
       refUrl = `${refOrigin}/`;
     }
+    const set = new Map([['referer', ['Referer', refUrl]], ['origin', ['Origin', refOrigin]]]);
+    (Array.isArray(extra) ? extra : []).slice(0, 30).forEach((h) => {
+      if (!Array.isArray(h) || typeof h[0] !== 'string' || typeof h[1] !== 'string') return;
+      const name = h[0].trim();
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/.test(name) || NOT_SET.test(name)) return;
+      set.set(name.toLowerCase(), [name, h[1].replace(/[\r\n]+/g, ' ').slice(0, 8000)]);
+    });
     return {
-      requestHeaders: [
-        { header: 'Referer', operation: 'set', value: refUrl },
-        { header: 'Origin', operation: 'set', value: refOrigin }
-      ],
+      requestHeaders: [...set.values()].map(([header, value]) => ({ header: header, operation: 'set', value: value })),
       responseHeaders: [
         { header: 'Access-Control-Allow-Origin', operation: 'set', value: '*' },
         { header: 'Access-Control-Allow-Methods', operation: 'set', value: 'GET, HEAD, OPTIONS, POST' },
@@ -38,7 +45,7 @@
     };
   };
 
-  const prepare = async (tabId, mediaUrl, refererUrl) => {
+  const prepare = async (tabId, mediaUrl, refererUrl, extra) => {
     if (!/^https?:\/\//i.test(mediaUrl || '')) return false;
     const rules = await chrome.declarativeNetRequest.getSessionRules();
     let id = (ruleOfTab(rules, tabId) || {}).id || 0;
@@ -47,15 +54,17 @@
       for (let i = RULE_BASE; i < RULE_BASE + RULE_SPAN && !id; i++) if (!used.has(i)) id = i;
     }
     if (!id) return false;
-    await chrome.declarativeNetRequest.updateSessionRules({
-      removeRuleIds: [id],
-      addRules: [{
-        id: id,
-        priority: 3, // above the popup's rule 1001, which also matches this extension's own requests
-        action: { type: 'modifyHeaders', ...headersFor(mediaUrl, refererUrl) },
-        condition: { tabIds: [tabId], resourceTypes: ['media', 'xmlhttprequest', 'image', 'other'] }
-      }]
+    const rule = (headers) => ({
+      id: id,
+      priority: 3, // above the popup's rule 1001, which also matches this extension's own requests
+      action: { type: 'modifyHeaders', ...headers },
+      condition: { tabIds: [tabId], resourceTypes: ['media', 'xmlhttprequest', 'image', 'other'] }
     });
+    try {
+      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [id], addRules: [rule(headersFor(mediaUrl, refererUrl, extra))] });
+    } catch (e) {
+      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [id], addRules: [rule(headersFor(mediaUrl, refererUrl, []))] });
+    }
     return true;
   };
 
@@ -73,7 +82,7 @@
       sendResponse({ ok: false });
       return false;
     }
-    prepare(tabId, request.mediaUrl, request.refererUrl)
+    prepare(tabId, request.mediaUrl, request.refererUrl, request.headers)
       .then((ok) => sendResponse({ ok: ok }))
       .catch(() => sendResponse({ ok: false }));
     return true;

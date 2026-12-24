@@ -422,6 +422,10 @@ globalThis.__VLE_LOCALE__ = { lang: 'zh', texts: [
   "复制重定向前的原始链接",
   "复制原始链接和 Referer (URL|Ref)",
   "复制原始链接、Referer 和视频名称 (URL|Ref|Name)",
-  "复制原始链接的 yt-dlp 命令"
+  "复制原始链接的 yt-dlp 命令",
+  // Subtitle download tracks (download.js)
+  "{0} 条字幕轨道",
+  "{0} 条字幕轨道",
+  "字幕 {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

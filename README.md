@@ -1,4 +1,4 @@
-# Video Link Extractor Pro (v7.2)
+# Video Link Extractor Pro (v7.3)
 
 A browser extension for **Chromium-based browsers** (Chrome, Edge, Brave, Opera, Vivaldi, ...) that finds the video and audio links a page uses, shows them in its popup, and lets you play, copy, export or download them.
 
@@ -74,13 +74,13 @@ The **name** is the one the page gives that video (structured data naming the fi
 
 ## ⬇ Download in the browser
 
-**⬇ Download** on an HLS, DASH or 🧩 card opens a download tab next to the page. Pick the quality (and the audio track), then **Start**. The tab fetches every piece itself, with the page's Referer and the headers the page sent (cookies, tokens), and saves one file per track:
+**⬇ Download** on an HLS, DASH or 🧩 card opens a download tab next to the page. Pick the quality (plus audio and subtitle tracks, when offered), then **Start**. The tab fetches every piece itself, with the page's Referer and the headers the page sent (cookies, tokens), strips spoofed image headers on disguised MPEG-TS segments, and saves one file per track:
 
 | Stream | Saved as |
 | :--- | :--- |
-| HLS with TS pieces (AES-128 too: decrypted with the key the stream serves) | one `.ts` file (plays in VLC / mpv; the tab gives the ffmpeg command for an `.mp4`) |
-| HLS with fMP4 pieces, byte ranges | `.mp4` (and `.m4a` for a separate audio track) |
-| DASH (SegmentTemplate, SegmentTimeline, SegmentList, one file per track) | `.mp4` video + `.m4a` audio, with the ffmpeg command that joins them |
+| HLS with TS pieces (AES-128 too: decrypted with the key the stream serves; spoofed image headers stripped) | one `.ts` file (plays in VLC / mpv; the tab gives the ffmpeg command for an `.mp4`) |
+| HLS with fMP4 pieces, byte ranges | `.mp4` (plus `.m4a` audio and merged `.vtt` subtitles when present) |
+| DASH (SegmentTemplate, SegmentTimeline, SegmentList, one file per track) | `.mp4` video + `.m4a` audio (+ `.vtt` / `.ttml` subtitles), with the ffmpeg command that joins video + audio |
 | 🧩 segmented stream | the pieces the popup lists, joined |
 | Live HLS | recorded until you press **⏹ Stop and save** |
 
@@ -168,7 +168,7 @@ The original detection lives in `background.js`, `content.js`, `inject.js` and `
 | `addon6-*.js`, `download.html`, `download.js` | ⬇ Download and its tab |
 | `addon7-*.js` | the whole file of byte-range pieces, more formats and types, playlists made in memory, your patterns to list / hide (modules 23-26) |
 | `addon8-*.js`, `panel.html`, `panel.js` | the 📌 side panel: one `popup.html?tab=<id>` view per tab |
-| `addon9-*.js` | decrypted JS configs & in-memory DASH, disguised magic-byte media/segments, outbound Worker messages, Closed Shadow DOM / Blob / Audio / modern player APIs, PerformanceResourceTiming & CacheStorage recovery, `<noscript>` / HTML-entity / JSON-LD / lazy-embed markup, HTTP 206 magic-byte sniffing & extra subtitles, HTTP redirect chains & Cloudflare/Mux/PeerTube/Vidyard resolvers (modules 27-34) |
+| `addon9-*.js` | decrypted JS configs & in-memory DASH, disguised magic-byte media/segments, outbound Worker messages, Closed Shadow DOM / Blob / Audio / modern player APIs, PerformanceResourceTiming & CacheStorage recovery, `<noscript>` / HTML-entity / JSON-LD / lazy-embed markup, HTTP 206 magic-byte sniffing & extra subtitles, HTTP redirect chains & Cloudflare/Mux/Bunny/PeerTube/Loom/Vidyard resolvers (modules 27-34) |
 | `player*.js`, `player.html` | the player tab |
 | `i18n.js`, `locales/` | the languages: `locales/keys.js` holds the English texts, each `locales/<code>.js` the same texts in the same order. New texts go at the end of all of them. With English, `i18n.js` does nothing. |
 
@@ -207,20 +207,24 @@ VLE_PORT=18765 node tests/sites.js --embeds
 - `node tests/x9.js`: modules 27-34: decrypted configs & in-memory DASH, LL-HLS deduplication, HTTP 206 magic-byte sniffing & `.ass`/`fmt=json3` subtitles, disguised HLS/MPEG-TS segments, outbound `Worker.postMessage`, HTTP redirect chain panel (`↪ Redirected`), `PerformanceResourceTiming` & `CacheStorage` recovery, `<noscript>` / HTML-entity / JSON-LD / Closed Shadow DOM, ABR rendition splitting, and extra embed resolvers.
 - `node tests/exclude.js`: 🚫 Don't scan this site / excluded host matching across worker restarts.
 - `node tests/fixes.js`: things that once went wrong: answers the page streams are not kept in memory, nothing is lost when Chrome stops the idle worker, media that comes late over a WebSocket, padded playlists in an API answer.
-- `node tests/x6.js`: ⬇ Download on real streams made with ffmpeg (TS + AES-128, fMP4 with separate audio, byte ranges, DASH, a token header, 🧩 pieces, live, DRM refused), checked with ffprobe.
+- `node tests/x6.js`: ⬇ Download and ▶ Play on real streams made with ffmpeg (TS + AES-128, fMP4 with separate audio, byte ranges, DASH download & in-browser ▶ Play, token-gated ▶ Play & download, disguised PNG-header TS stripping, HLS/DASH subtitle tracks, 🧩 pieces, live, DRM refused), checked with ffprobe.
 - `node tests/i18n.js`: the popup, player and download tab in every language, with every copied text identical to English.
 - `node tests/sites.js [url ...]`: real sites (needs the internet), old against new. Pass `--embeds` to run only the live 🔍 Resolve embed checks (`tests/pages/embeds.html`), or pass one or more URLs to test specific pages.
 
-### Updating hls.js
-`hls.min.js` (hls.js **1.7.5**) plays HLS in the popup and the player tab. Manifest V3 requires it to be bundled rather than loaded remotely, so update it with the zero-dependency script when needed ([release notes](https://github.com/video-dev/hls.js/releases)):
+### Updating vendored players (hls.js / dash.js)
+`hls.min.js` (hls.js **1.7.5**) plays HLS and `dash.all.min.js` (dash.js **5.3.0**, loaded on demand) plays DASH (`.mpd`) in the popup and the player tab. Manifest V3 requires both to be bundled rather than loaded remotely, so update them with the zero-dependency scripts when needed ([hls.js releases](https://github.com/video-dev/hls.js/releases), [dash.js releases](https://github.com/Dash-Industry-Forum/dash.js/releases)):
 
 ```bash
-node scripts/update-hls.js --check   # check installed vs latest on npm
+node scripts/update-hls.js --check   # check installed vs latest hls.js on npm
 node scripts/update-hls.js           # download, verify SHA-512, replace hls.min.js, update README
-node scripts/update-hls.js 1.7.4     # pin to a specific version
+node scripts/update-hls.js 1.7.5     # pin hls.js to a specific version
+
+node scripts/update-dash.js --check  # check installed vs latest dash.js on npm
+node scripts/update-dash.js          # download, verify SHA-512, replace dash.all.min.js, update README
+node scripts/update-dash.js 5.3.0    # pin dash.js to a specific version
 ```
 
-Then reload the extension and press **▶ Play** on an HLS stream to verify playback.
+Then reload the extension and press **▶ Play** on an HLS and a DASH stream to verify playback.
 
 ---
 

@@ -4,7 +4,7 @@
 //   - Source badges for modules 27-33 (decrypted configs, magic-byte sniffing, worker messages, closed Shadow DOM,
 //     cached/preloaded resources, hidden page markup, in-memory DASH)
 //   - Redirect chain toggle ("↪ Redirected") showing the original pre-redirect URL with Copy / + Ref / + Name / yt-dlp
-//   - 🔍 Resolve button for newly supported embed providers (Cloudflare Stream, Mux, PeerTube, Vidyard)
+//   - 🔍 Resolve button for newly supported embed providers (Cloudflare Stream, Mux, Bunny Stream, PeerTube, Loom, Vidyard)
 (function () {
   let A = null;
   const redirects = new Map(); // final url -> { from, hops }
@@ -14,7 +14,9 @@
   const RESOLVABLE = [
     /^https?:\/\/(?:iframe\.videodelivery\.net|customer-[a-z0-9]+\.cloudflarestream\.com)\/[a-f0-9]{32}(?:\/iframe)?(?:[?#]|$)/i,
     /^https?:\/\/player\.mux\.com\/[A-Za-z0-9_-]{20,}(?:[?#]|$)/i,
+    /^https?:\/\/(?:iframe|player)\.mediadelivery\.net\/(?:embed|play)\/\d+\/[a-f0-9-]{8,}/i,
     /^https?:\/\/[^/]+\/videos\/embed\/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[A-Za-z0-9]{22})(?:[?#]|$)/i,
+    /^https?:\/\/(?:www\.)?loom\.com\/(?:embed|share)\/(?:[a-f0-9]{32}|[\w-]{8,})/i,
     /^https?:\/\/play\.vidyard\.com\/[\w-]{10,}(?:\.html)?(?:[?#]|$)/i
   ];
 

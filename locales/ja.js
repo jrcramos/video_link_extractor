@@ -422,6 +422,10 @@ globalThis.__VLE_LOCALE__ = { lang: 'ja', texts: [
   "リダイレクト前の元のURLをコピー",
   "元のURLとRefererをコピー (URL|Ref)",
   "元のURL、Referer、動画名をコピー (URL|Ref|Name)",
-  "元のURL用の yt-dlp コマンドをコピー"
+  "元のURL用の yt-dlp コマンドをコピー",
+  // Subtitle download tracks (download.js)
+  "字幕トラック {0}",
+  "字幕トラック {0}",
+  "字幕 {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();

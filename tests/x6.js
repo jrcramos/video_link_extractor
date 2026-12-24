@@ -44,6 +44,20 @@ function makeMedia() {
   fs.copyFileSync(path.join(MEDIA, 'fmp4/vinit.mp4'), path.join(MEDIA, 'seg/init.mp4'));
   for (let i = 0; i < 4; i++) fs.copyFileSync(path.join(MEDIA, `fmp4/v00${i}.m4s`), path.join(MEDIA, `seg/chunk-${i + 1}.m4s`));
   fs.writeFileSync(path.join(MEDIA, 'drm/index.m3u8'), '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://example.test/key",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"\n#EXTINF:2,\n../ts/plain000.ts\n#EXT-X-ENDLIST\n');
+  // disguised PNG-header MPEG-TS segments (module 28 + download.js header stripping)
+  fs.mkdirSync(path.join(MEDIA, 'spoof'));
+  const pngHead = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (let i = 0; i < 4; i++) {
+    fs.writeFileSync(path.join(MEDIA, `spoof/seg${i}.png`), Buffer.concat([pngHead, fs.readFileSync(path.join(MEDIA, `ts/plain00${i}.ts`))]));
+  }
+  fs.writeFileSync(path.join(MEDIA, 'spoof/index.m3u8'), '#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg0.png\n#EXTINF:2,\nseg1.png\n#EXTINF:2,\nseg2.png\n#EXTINF:2,\nseg3.png\n#EXT-X-ENDLIST\n');
+  // HLS & DASH streams with subtitle tracks (segmented WebVTT for HLS, single-file WebVTT for DASH)
+  fs.writeFileSync(path.join(MEDIA, 'fmp4/sub0.vtt'), 'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n00:00:00.000 --> 00:00:03.000\nHello one\n');
+  fs.writeFileSync(path.join(MEDIA, 'fmp4/sub1.vtt'), 'WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n00:00:03.000 --> 00:00:06.000\nHello two\n');
+  fs.writeFileSync(path.join(MEDIA, 'fmp4/subs.m3u8'), '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:3.0,\nsub0.vtt\n#EXTINF:3.0,\nsub1.vtt\n#EXT-X-ENDLIST\n');
+  fs.writeFileSync(path.join(MEDIA, 'fmp4/submaster.m3u8'), '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="audio.m3u8"\n#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="subs.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,CODECS="avc1.42c01e,mp4a.40.2",AUDIO="aud",SUBTITLES="subs"\nvideo.m3u8\n');
+  const mpd = fs.readFileSync(path.join(MEDIA, 'dash/manifest.mpd'), 'utf8');
+  fs.writeFileSync(path.join(MEDIA, 'dash/submanifest.mpd'), mpd.replace('</Period>', '<AdaptationSet contentType="text" mimeType="text/vtt" lang="en"><Representation id="sub_en" bandwidth="1000"><BaseURL>../fmp4/sub0.vtt</BaseURL></Representation></AdaptationSet></Period>'));
 }
 
 function probe(file) {
@@ -230,6 +244,155 @@ async function main() {
       await sleep(2000);
       const s = await state({ ev: (e) => b.evalIn(sessionId, e) });
       ok(/🔒 This stream is DRM-protected \(FairPlay\)/.test(s.notes) && !s.choices.length, `refused: ${s.notes}`);
+      await b.cdp.send('Target.closeTarget', { targetId });
+    }
+
+    console.log('== DASH in-browser ▶ Play (popup + player tab)');
+    {
+      const dashUrl = url(/dash\/manifest\.mpd$/);
+      const popPlay = await p.ev(`(async () => {
+        const card = Array.from(document.querySelectorAll('.link-card')).find((c) => c.dataset.url === ${JSON.stringify(dashUrl)});
+        if (!card) return { found: false };
+        const btn = card.querySelector('.btn-preview');
+        if (!btn) return { found: false, noBtn: true };
+        btn.click();
+        let st = null;
+        for (let i = 0; i < 40; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          const v = card.querySelector('.preview-player-box video');
+          const err = card.querySelector('.preview-note-error');
+          if (v && v.readyState >= 2 && v.videoWidth > 0) {
+            st = { ok: true, w: v.videoWidth, h: v.videoHeight, hasDash: !!(window.dashjs && window.dashjs.MediaPlayer), err: err ? err.textContent : '' };
+            break;
+          }
+          if (err) { st = { ok: false, err: err.textContent }; break; }
+        }
+        btn.click(); // ⏹ Stop
+        await new Promise((r) => setTimeout(r, 200));
+        return { ...(st || { ok: false, timeout: true }), cleaned: !card.querySelector('.preview-player-box') };
+      })()`);
+      ok(popPlay && popPlay.ok && popPlay.w === 640 && popPlay.h === 360 && popPlay.hasDash && popPlay.cleaned, `popup ▶ Play decodes DASH stream via dash.js (${JSON.stringify(popPlay)})`);
+
+      const playerUrl = `chrome-extension://${b.worker.extId}/player.html?src=${encodeURIComponent(dashUrl)}&ref=${encodeURIComponent(PAGE)}&title=DASH+Test&kind=dash`;
+      const { targetId } = await b.cdp.send('Target.createTarget', { url: playerUrl });
+      const ps = await b.attach(targetId, 'player tab');
+      const tabPlay = await b.evalIn(ps, `(async () => {
+        for (let i = 0; i < 45; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          const v = document.querySelector('#stage video');
+          const err = document.querySelector('.note.error');
+          if (v && v.readyState >= 2 && v.videoWidth > 0) {
+            return { ok: true, w: v.videoWidth, h: v.videoHeight, hasDash: !!(window.dashjs && window.dashjs.MediaPlayer), err: err ? err.textContent : '' };
+          }
+          if (err) return { ok: false, err: err.textContent };
+        }
+        return { ok: false, timeout: true };
+      })()`);
+      ok(tabPlay && tabPlay.ok && tabPlay.w === 640 && tabPlay.h === 360 && tabPlay.hasDash && !tabPlay.err, `player.html decodes DASH stream via dash.js (${JSON.stringify(tabPlay)})`);
+      await b.cdp.send('Target.closeTarget', { targetId });
+    }
+
+    console.log('== Token-gated ▶ Play (module 12 headers in popup + player tab)');
+    {
+      const tokUrl = url(/tok\/master\.m3u8$/);
+      const popTok = await p.ev(`(async () => {
+        const card = Array.from(document.querySelectorAll('.link-card')).find((c) => c.dataset.url === ${JSON.stringify(tokUrl)});
+        const btn = card && card.querySelector('.btn-preview');
+        if (!btn) return { ok: false, noBtn: true };
+        btn.click();
+        let st = null;
+        for (let i = 0; i < 45; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          const v = card.querySelector('.preview-player-box video');
+          const err = card.querySelector('.preview-note-error');
+          if (v && v.readyState >= 2 && v.videoWidth > 0) { st = { ok: true, w: v.videoWidth, h: v.videoHeight }; break; }
+          if (err) { st = { ok: false, err: err.textContent }; break; }
+        }
+        btn.click();
+        await new Promise((r) => setTimeout(r, 200));
+        return { ...(st || { ok: false, timeout: true }), cleaned: !card.querySelector('.preview-player-box') };
+      })()`);
+      ok(popTok && popTok.ok && popTok.w > 0 && popTok.cleaned, `popup ▶ Play plays X-Token stream (${JSON.stringify(popTok)})`);
+
+      const playerUrl = `chrome-extension://${b.worker.extId}/player.html?src=${encodeURIComponent(tokUrl)}&ref=${encodeURIComponent(PAGE)}&title=Tok+Test&kind=hls&tab=${r.tabId}`;
+      const { targetId } = await b.cdp.send('Target.createTarget', { url: playerUrl });
+      const ps = await b.attach(targetId, 'player tab tok');
+      const tabTok = await b.evalIn(ps, `(async () => {
+        for (let i = 0; i < 45; i++) {
+          await new Promise((r) => setTimeout(r, 200));
+          const v = document.querySelector('#stage video');
+          const err = document.querySelector('.note.error');
+          if (v && v.readyState >= 2 && v.videoWidth > 0) return { ok: true, w: v.videoWidth, h: v.videoHeight };
+          if (err) return { ok: false, err: err.textContent };
+        }
+        return { ok: false, timeout: true };
+      })()`);
+      ok(tabTok && tabTok.ok && tabTok.w > 0, `player.html plays X-Token stream (${JSON.stringify(tabTok)})`);
+      await b.cdp.send('Target.closeTarget', { targetId });
+    }
+
+    console.log('== Disguised PNG-header MPEG-TS download (header stripped)');
+    {
+      const since = await lastId(b);
+      const extUrl = `chrome-extension://${b.worker.extId}/download.html?src=${encodeURIComponent(`${BASE}/x6/spoof/index.m3u8`)}&ref=${encodeURIComponent(PAGE)}&name=spoof&kind=hls`;
+      const { targetId } = await b.cdp.send('Target.createTarget', { url: extUrl });
+      const sessionId = await b.attach(targetId, 'download spoof');
+      await sleep(1500);
+      const d = { targetId, ev: (e) => b.evalIn(sessionId, e) };
+      await recordNames(d);
+      await d.ev(`document.querySelector('#choices button.primary').click()`);
+      const s = await waitDone(d, 20000);
+      ok(/^Done/.test(s.sub), `spoofed-PNG TS download finished (${s.sub})`);
+      const files = await savedFiles(b, since);
+      const firstByte = files[0] ? fs.readFileSync(files[0])[0] : 0;
+      const desc = files.map(describe);
+      show(desc);
+      ok(files.length === 1 && firstByte === 0x47 && desc[0].streams.includes('video 640x360') && Math.abs(desc[0].dur - 8) < 1.5, `fake PNG header stripped -> valid 0x47 MPEG-TS (first=0x${firstByte.toString(16)})`);
+      await b.cdp.send('Target.closeTarget', { targetId });
+    }
+
+    console.log('== HLS & DASH subtitle track downloads');
+    {
+      const since = await lastId(b);
+      const extUrl = `chrome-extension://${b.worker.extId}/download.html?src=${encodeURIComponent(`${BASE}/x6/fmp4/submaster.m3u8`)}&ref=${encodeURIComponent(PAGE)}&name=hlssubs&kind=hls`;
+      const { targetId } = await b.cdp.send('Target.createTarget', { url: extUrl });
+      const sessionId = await b.attach(targetId, 'download hls subs');
+      await sleep(1500);
+      const d = { targetId, ev: (e) => b.evalIn(sessionId, e) };
+      const st = await state(d);
+      ok(st.choices.length === 3 && st.choices[2].some((x) => /English/.test(x)) && st.choices[2].includes('None'), `HLS subtitle dropdown shown (${JSON.stringify(st.choices)})`);
+      await recordNames(d);
+      await d.ev(`document.querySelector('#choices button.primary').click()`);
+      const s = await waitDone(d, 20000);
+      ok(/^Done/.test(s.sub), 'HLS with subtitles downloaded');
+      const names = await d.ev('window.__names');
+      const files = await savedFiles(b, since);
+      const vttIdx = names.findIndex((n) => /\.vtt$/i.test(n));
+      const vttFile = files.find((f) => fs.statSync(f).size < 2000 && fs.readFileSync(f, 'utf8').startsWith('WEBVTT'));
+      const vttText = vttFile ? fs.readFileSync(vttFile, 'utf8') : '';
+      const hdrCount = (vttText.match(/WEBVTT/g) || []).length;
+      ok(vttIdx >= 0 && !!vttFile && hdrCount === 1 && vttText.includes('Hello one') && vttText.includes('Hello two'), `HLS segmented WebVTT merged cleanly (name=${names[vttIdx]}, headers=${hdrCount})`);
+      await b.cdp.send('Target.closeTarget', { targetId });
+    }
+    {
+      const since = await lastId(b);
+      const extUrl = `chrome-extension://${b.worker.extId}/download.html?src=${encodeURIComponent(`${BASE}/x6/dash/submanifest.mpd`)}&ref=${encodeURIComponent(PAGE)}&name=dashsubs&kind=dash`;
+      const { targetId } = await b.cdp.send('Target.createTarget', { url: extUrl });
+      const sessionId = await b.attach(targetId, 'download dash subs');
+      await sleep(1500);
+      const d = { targetId, ev: (e) => b.evalIn(sessionId, e) };
+      const st = await state(d);
+      ok(st.choices.length === 3 && st.choices[2].some((x) => /en/.test(x)), `DASH subtitle dropdown shown (${JSON.stringify(st.choices)})`);
+      // Pick None for video & audio so we download just the subtitle track cleanly
+      await d.ev(`(() => { const sels = document.querySelectorAll('#choices select'); sels[0].value = String(sels[0].options.length - 1); sels[1].value = String(sels[1].options.length - 1); })()`);
+      await recordNames(d);
+      await d.ev(`document.querySelector('#choices button.primary').click()`);
+      const s = await waitDone(d, 20000);
+      ok(/^Done/.test(s.sub), 'DASH subtitle-only download finished');
+      const names = await d.ev('window.__names');
+      const files = await savedFiles(b, since);
+      const vttText = files[0] ? fs.readFileSync(files[0], 'utf8') : '';
+      ok(files.length === 1 && /\.vtt$/i.test(names[0] || '') && vttText.includes('Hello one'), `DASH WebVTT subtitle saved (name=${names[0]})`);
       await b.cdp.send('Target.closeTarget', { targetId });
     }
 

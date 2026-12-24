@@ -422,6 +422,10 @@ globalThis.__VLE_LOCALE__ = { lang: 'es', texts: [
   "Copiar URL original antes de la redirección",
   "Copiar URL original y Referer (URL|Ref)",
   "Copiar URL original, Referer y nombre del vídeo (URL|Ref|Name)",
-  "Copiar comando de yt-dlp para la URL original"
+  "Copiar comando de yt-dlp para la URL original",
+  // Subtitle download tracks (download.js)
+  "{0} pista de subtítulos",
+  "{0} pistas de subtítulos",
+  "Subtítulo {0}"
 ] };
 (globalThis.__VLE_I18N_START__ || (() => {}))();
