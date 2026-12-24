@@ -212,12 +212,15 @@ VLE_PORT=18765 node tests/sites.js --embeds
 - `node tests/sites.js [url ...]`: real sites (needs the internet), old against new. Pass `--embeds` to run only the live 🔍 Resolve embed checks (`tests/pages/embeds.html`), or pass one or more URLs to test specific pages.
 
 ### Updating hls.js
-`hls.min.js` (hls.js **1.7.4**) plays HLS in the popup and the player tab. It does not update itself:
+`hls.min.js` (hls.js **1.7.5**) plays HLS in the popup and the player tab. Manifest V3 requires it to be bundled rather than loaded remotely, so update it with the zero-dependency script when needed ([release notes](https://github.com/video-dev/hls.js/releases)):
 
-1. `npm view hls.js version` shows the latest version ([release notes](https://github.com/video-dev/hls.js/releases)).
-2. In an empty folder: `npm pack hls.js@latest`, then `tar -xzf hls.js-*.tgz`.
-3. Copy `package/dist/hls.min.js` over `hls.min.js` here.
-4. Reload the extension and press **▶ Play** on an HLS stream to check it still plays.
+```bash
+node scripts/update-hls.js --check   # check installed vs latest on npm
+node scripts/update-hls.js           # download, verify SHA-512, replace hls.min.js, update README
+node scripts/update-hls.js 1.7.4     # pin to a specific version
+```
+
+Then reload the extension and press **▶ Play** on an HLS stream to verify playback.
 
 ---
 
