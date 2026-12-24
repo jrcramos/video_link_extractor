@@ -4,7 +4,7 @@
 //   - no script error in the new worker / popup
 // and prints what modules 12-22 add. Run: node tests/sites.js [url ...]   (--embeds: only the 🔍 Resolve part)
 'use strict';
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,7 +19,16 @@ const SITES = ONLY_EMBEDS ? [] : ARGS.length ? ARGS : [
   'https://vimeo.com/76979871',
   'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
   'https://www.dailymotion.com/video/x8nmq5k',
-  'https://www.w3schools.com/html/html5_video.asp'
+  'https://www.w3schools.com/html/html5_video.asp',
+  // Added for modules 27-34 & LL-HLS fix verification (LL-HLS dedup, redirects, JSON-LD, PeerTube, Mux, .ass subtitles, modern players)
+  'https://hlsjs.video-dev.org/demo/?src=https%3A%2F%2Fstream.mux.com%2Fv69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8',
+  'https://archive.org/details/BigBuckBunny_124',
+  'https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity',
+  'https://framatube.org/videos/watch/9db9f3f1-9b54-44ed-9e91-461d262d2205',
+  'https://player.mux.com/EcHgOK9coz5K4rjSwOkoE7Y7O01201YMIC200RI6lNxnhs',
+  'https://libass.github.io/JavascriptSubtitlesOctopus/native.html',
+  'https://plyr.io/',
+  'https://vidstack.io/player/demo'
 ];
 
 async function visit(b, url) {
@@ -53,9 +62,12 @@ async function popup(b, tabId) {
 (async () => {
   let oldDir = process.env.VLE_OLD;
   let tmpOld = null;
-  if (!oldDir) {
+  if (!oldDir && SITES.length) {
     tmpOld = fs.mkdtempSync(path.join(os.tmpdir(), 'vle-old-'));
-    execSync(`git archive HEAD | tar -x -C "${tmpOld.replace(/\\/g, '/')}"`, { cwd: ROOT, shell: 'bash' });
+    const tarFile = path.join(tmpOld, '.vle-head.tar');
+    execFileSync('git', ['archive', '--format=tar', '--output', tarFile, 'HEAD'], { cwd: ROOT });
+    execFileSync('tar', ['-xf', tarFile, '-C', tmpOld]);
+    try { fs.unlinkSync(tarFile); } catch (e) {}
     oldDir = tmpOld;
   }
   let problems = 0;
@@ -71,7 +83,7 @@ async function popup(b, tabId) {
       const loose = (e) => { try { const u = new URL(e.url); return u.pathname + (u.searchParams.get('itag') || ''); } catch (x) { return e.url; } };
       const newLoose = new Set(n.links.map(loose));
       const missing = o.links.filter((e) => !newKeys.has(key(e)) && !newLoose.has(loose(e)) && !(e.groupKey && e.groupKey.startsWith('mse:')));
-      console.log(`  old ${o.links.length} links, new ${n.links.length} (${n.links.filter((e) => e.addon && ['stream', 'radio', 'playlist', 'feed', 'resolved'].includes(e.addon.source)).length} from modules 12-22)`);
+      console.log(`  old ${o.links.length} links, new ${n.links.length} (${n.links.filter((e) => e.addon && (['stream', 'radio', 'playlist', 'feed', 'resolved'].includes(e.addon.source) || e.addon.x9)).length} from modules 12-34)`);
       if (missing.length) { problems++; console.log(`  CHECK old links not in new (may be page variation):\n${missing.map((e) => `    - ${e.url.slice(0, 160)}`).join('\n')}`); }
       const ui = await popup(newB, n.tabId);
       console.log(`  popup: ${ui.cards} cards; module badges: ${Array.from(new Set(ui.x3)).slice(0, 12).join(' | ') || '-'}`);
@@ -106,10 +118,14 @@ async function popup(b, tabId) {
       const ps = await b.attach(pop.targetId, 'popup');
       await sleep(1500);
       for (const e of embeds) {
-        const res = await b.evalIn(ps, `new Promise((r) => chrome.runtime.sendMessage({ action: 'x3Resolve', tabId: ${tabId}, url: ${JSON.stringify(e.url)} }, r))`);
+        let res = await b.evalIn(ps, `new Promise((r) => chrome.runtime.sendMessage({ action: 'x3Resolve', tabId: ${tabId}, url: ${JSON.stringify(e.url)} }, r))`);
+        if (!res || !res.found) {
+          const r9 = await b.evalIn(ps, `new Promise((r) => chrome.runtime.sendMessage({ action: 'x9Resolve', tabId: ${tabId}, url: ${JSON.stringify(e.url)} }, r))`);
+          if (r9 && r9.found) res = r9;
+        }
         const okay = res && res.found > 0;
         if (!okay) problems++;
-        console.log(`  ${okay ? 'ok  ' : 'CHECK'} ${e.addon.embed.padEnd(12)} ${JSON.stringify(res)}`);
+        console.log(`  ${okay ? 'ok  ' : 'CHECK'} ${e.addon.embed.padEnd(18)} ${JSON.stringify(res)}`);
       }
       const resolved = (await b.evalW(`getTabLinks(${tabId})`)).filter((e) => e.addon && e.addon.source === 'resolved');
       resolved.forEach((e) => console.log(`       + [${e.addon.resolvedFrom}] ${e.url.slice(0, 140)}`));

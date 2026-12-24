@@ -3,7 +3,7 @@
 // The two browsers take turns (never at the same time), 5 rounds each; the medians are compared.
 // Run: node tests/perf.js
 'use strict';
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -32,7 +32,10 @@ async function once(b, url) {
   let tmpOld = null;
   if (!oldDir) {
     tmpOld = fs.mkdtempSync(path.join(os.tmpdir(), 'vle-old-'));
-    execSync(`git archive HEAD | tar -x -C "${tmpOld.replace(/\\/g, '/')}"`, { cwd: ROOT, shell: 'bash' });
+    const tarFile = path.join(tmpOld, '.vle-head.tar');
+    execFileSync('git', ['archive', '--format=tar', '--output', tarFile, 'HEAD'], { cwd: ROOT });
+    execFileSync('tar', ['-xf', tarFile, '-C', tmpOld]);
+    try { fs.unlinkSync(tarFile); } catch (e) {}
     oldDir = tmpOld;
   }
   const server = await start(PORT);

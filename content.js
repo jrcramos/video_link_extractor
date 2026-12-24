@@ -17,6 +17,10 @@
       const parsed = new URL(trimmed, window.location.href);
       if (!parsed.protocol.startsWith('http')) return null;
 
+      if (parsed.search && /(?:^|[?&])_HLS_(?:msn|part|skip)(?:=|&|$)/.test(parsed.search)) {
+        const kept = parsed.search.slice(1).split('&').filter(kv => !/^_HLS_(?:msn|part|skip)(?:=|$)/.test(kv));
+        parsed.search = kept.length ? '?' + kept.join('&') : '';
+      }
       const sliceParams = [
         'range', 'rn', 'sq', 'segment', 'seg', 'chunk', 'slice', 
         'part', 'frag', 'fragment', 'rbuf', 'alr', 'keepalive', 

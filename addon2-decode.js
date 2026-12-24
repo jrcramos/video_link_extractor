@@ -30,6 +30,10 @@
     if (/\.(ts|m4s|mp2t|seg|m4f)(\?|#|$)/i.test(u)) return null;
     try {
       const parsed = new URL(u);
+      if (parsed.search && /(?:^|[?&])_HLS_(?:msn|part|skip)(?:=|&|$)/.test(parsed.search)) {
+        const kept = parsed.search.slice(1).split('&').filter((kv) => !/^_HLS_(?:msn|part|skip)(?:=|$)/.test(kv));
+        parsed.search = kept.length ? '?' + kept.join('&') : '';
+      }
       SLICE_PARAMS.forEach((p) => { if (parsed.searchParams.has(p)) parsed.searchParams.delete(p); });
       parsed.hash = '';
       return parsed.toString();

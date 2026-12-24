@@ -96,9 +96,17 @@
   // links only the newer add-on modules have found (addon2-worker.js) do not count: this decides as before
   const onlyNew = (e) => !!(e && e.addon && e.addon.onlyNew);
 
-  const tabHasPlaylist = (tabMap) => {
+  const originOfUrl = (u) => { try { return new URL(u).origin; } catch (e) { return ''; } };
+  const tabHasPlaylist = (tabMap, urls, frameUrl) => {
+    const pieceOrigins = new Set((urls || []).map(originOfUrl).filter(Boolean));
+    const frameKey = frameUrl ? frameUrl.split('#')[0] : '';
     for (const e of tabMap.values()) {
-      if (e && !onlyNew(e) && ((e.addon && e.addon.manifest) || e.variants || (!e.segmented && MANIFEST_URL_RE.test(e.url || '')))) return true;
+      if (!e || onlyNew(e)) continue;
+      if (!((e.addon && e.addon.manifest) || e.variants || (!e.segmented && MANIFEST_URL_RE.test(e.url || '')))) continue;
+      const refKey = e.referer ? e.referer.split('#')[0] : '';
+      // scope suppression to playlists in the same frame or same origin as the MSE pieces (so a third-party ad
+      // iframe's .m3u8 does not hide the main page's MSE player)
+      if (!frameKey || !refKey || refKey === frameKey || pieceOrigins.has(originOfUrl(e.url))) return true;
     }
     return false;
   };
@@ -117,7 +125,7 @@
     return false;
   };
 
-  const coveredAlready = (tabId, urls) => {
+  const coveredAlready = (tabId, urls, frameUrl) => {
     const tabMap = videoLinks.get(tabId) || new Map();
     const fams = tabFamilies.get(tabId);
     return urls.some((u) => {
@@ -127,7 +135,7 @@
       if (tabMap.has(drm.keyFor(norm)) && !onlyNew(tabMap.get(drm.keyFor(norm)))) return true;
       if (fams) for (const fam of fams.values()) if (fam.groupKey && fam.members.has(norm)) return true;
       return inStoredGroup(tabMap, fams, norm);
-    }) || tabHasPlaylist(tabMap);
+    }) || tabHasPlaylist(tabMap, urls, frameUrl);
   };
 
   const mseUpdate = async (tabId, item, frameUrl) => {
@@ -158,7 +166,7 @@
     let entry = tabMap && tabMap.get(groupKey);
     if (!entry) {
       if (state.skip || state.urls.length < MSE_MIN_PIECES) return;
-      if (coveredAlready(tabId, state.urls)) { state.skip = true; return; }
+      if (coveredAlready(tabId, state.urls, state.frameUrl)) { state.skip = true; return; }
       if (!tabMap) { tabMap = new Map(); videoLinks.set(tabId, tabMap); }
       entry = {
         url: state.urls[0], referer: refererFor(state.urls[0], state.frameUrl), poster: '', isMobile: false,

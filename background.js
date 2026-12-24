@@ -25,14 +25,20 @@ const tabInits = new Map(); // tabId -> init-file URLs seen (init.mp4, inits/mp4
 // Mobile Safari UA for direct MP4 and mobile stream fallback extraction
 const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 let mobileScanMode = 'smart'; // 'smart' (5s zero-video auto fallback), 'always', 'manual'
-
-// Load saved mobile scan preference
-if (chrome.storage && chrome.storage.local) {
+let mobileModeReady = !(chrome.storage && chrome.storage.local);
+const mobileModeLoad = new Promise((resolve) => {
+  if (mobileModeReady) return resolve();
   chrome.storage.local.get({ mobileScanMode: 'smart' }, (res) => {
     if (res && res.mobileScanMode) {
       mobileScanMode = res.mobileScanMode;
     }
+    mobileModeReady = true;
+    resolve();
   });
+});
+
+// Load saved mobile scan preference
+if (chrome.storage && chrome.storage.local) {
   // Incognito windows run their own copy of this worker ("incognito": "split" in manifest.json, so ▶ Play can open
   // its player tab there): a choice made in either kind of window reaches both copies
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -119,6 +125,12 @@ const normalizeUrl = (rawUrl, keepChunks = false) => {
 
   try {
     const parsed = new URL(u);
+
+    // Strip LL-HLS blocking-reload params without re-encoding untouched signed params (e.g. signature=...==)
+    if (parsed.search && /(?:^|[?&])_HLS_(?:msn|part|skip)(?:=|&|$)/.test(parsed.search)) {
+      const kept = parsed.search.slice(1).split('&').filter(kv => !/^_HLS_(?:msn|part|skip)(?:=|$)/.test(kv));
+      parsed.search = kept.length ? '?' + kept.join('&') : '';
+    }
 
     // List of ephemeral chunk/slice/sequence query parameters that cause duplicate streams for every chunk
     const sliceParams = [
@@ -481,6 +493,7 @@ const scanPageWithMobileUA = async (tabId, pageUrl) => {
 
 // Schedule Mobile Scan according to user mode
 const scheduleMobileScan = (tabId, pageUrl) => {
+  if (!mobileModeReady) { mobileModeLoad.then(() => scheduleMobileScan(tabId, pageUrl)); return; }
   if (mobileScanTimers.has(tabId)) {
     clearTimeout(mobileScanTimers.get(tabId));
     mobileScanTimers.delete(tabId);
@@ -955,13 +968,25 @@ const groupGenericSegments = (tabId, url, reqType, referer) => {
   }
 
   if (fam.groupKey) {
-    if (constSigOf(seg.digits, fam.vary) !== fam.constSig) return false; // another rendition using the same name pattern
-    if (!fam.members.has(url)) {
-      if (fam.members.size >= SEG_MAX_MEMBERS) return true;
-      fam.members.set(url, { digits: seg.digits, search: seg.search });
+    if (constSigOf(seg.digits, fam.vary) !== fam.constSig) {
+      // ABR rendition switch sharing the same filename pattern (e.g. seg_480_1.m4s -> seg_1080_4.m4s): track each rendition separately
+      const altKey = `${seg.famKey}|${constSigOf(seg.digits, fam.vary)}`;
+      let alt = fams.get(altKey);
+      if (!alt) {
+        if (!SEG_REQ_TYPES.has(reqType) || fams.size >= 200) return false;
+        alt = { famKey: seg.famKey, origin: seg.origin, dir: seg.dir, kind: seg.kind, members: new Map(), groupKey: '' };
+        fams.set(altKey, alt);
+      }
+      fam = alt;
     }
-    syncFamilyEntry(tabId, fam, referer);
-    return true;
+    if (fam.groupKey) {
+      if (!fam.members.has(url)) {
+        if (fam.members.size >= SEG_MAX_MEMBERS) return true;
+        fam.members.set(url, { digits: seg.digits, search: seg.search });
+      }
+      syncFamilyEntry(tabId, fam, referer);
+      return true;
+    }
   }
 
   if (!SEG_REQ_TYPES.has(reqType)) return false;
@@ -1544,3 +1569,5 @@ try { importScripts('addon6-worker.js'); } catch (e) { console.warn('addon6-work
 try { importScripts('addon7-rules.js', 'addon7-worker.js'); } catch (e) { console.warn('addon7 modules not loaded:', e); }
 // 📌 The side panel instead of the popup, when ⚙ Settings asks for it. Optional too.
 try { importScripts('addon8-worker.js'); } catch (e) { console.warn('addon8-worker.js not loaded:', e); }
+// Add-on modules 27-34 (addon9-worker.js): decrypted configs, magic-byte sniffing, workers, redirects, cache/perf, markup, closed Shadow DOM
+try { importScripts('addon9-worker.js'); } catch (e) { console.warn('addon9-worker.js not loaded:', e); }

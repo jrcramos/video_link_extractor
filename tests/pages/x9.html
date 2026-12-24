@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Add-on modules 27-34 - Test Site</title>
+  <meta name="twitter:player" content="https://player.vimeo.com/video/12345678">
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"VideoObject","name":"JSON-LD NoExt","contentUrl":"http://{{HOST}}/x9/jsonld-stream?id=99","embedUrl":"https://player.mux.com/EcHgOK9coz5K4rjSwOkoE7Y7O01201YMIC200RI6lNxnhs"}
+  </script>
+</head>
+<body>
+  <h1>Add-on modules 27-34</h1>
+  <!-- Module 32: <noscript>, HTML-entity-encoded data-*, extra lazy iframe attrs, new embed platforms -->
+  <noscript><iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"></iframe><video src="http://{{HOST}}/media/from-noscript.mp4"></video></noscript>
+  <div data-props="{&quot;src&quot;:&quot;http:&#x2F;&#x2F;{{HOST}}&#x2F;media&#x2F;entity-video.mp4&quot;}"></div>
+  <iframe data-litespeed-src="https://framatube.org/videos/embed/9db9f3f1-9b54-44ed-9e91-461d262d2205"></iframe>
+  <iframe data-src="https://iframe.videodelivery.net/e7bd2dd67e0f8860b4ae81e33a966049"></iframe>
+
+  <!-- Module 33: extension-less octet-stream loaded by <video> (details.type === 'media') -->
+  <video src="/x9/media-bin" muted preload="auto"></video>
+
+  <!-- Module 30: Closed Shadow DOM host -->
+  <div id="closedHost"></div>
+
+  <script>
+    const H = location.host;
+    const mk = (...p) => p.join('');
+
+    // 1. Module 27: decrypted via TextDecoder / atob / JSON.parse (never sent over network)
+    const secretJson = JSON.stringify({ stream: mk('http://', H, '/media/decrypted-json', '.mp4') });
+    JSON.parse(secretJson);
+    const encBytes = new TextEncoder().encode(JSON.stringify({ hls: mk('http://', H, '/media/decrypted-td', '.m3u8') }));
+    new TextDecoder().decode(encBytes);
+    atob(btoa(mk('http://', H, '/media/decrypted-atob', '.mp4')));
+
+    // In-memory DASH (<MPD>) inside JSON API (Facebook/Instagram pattern)
+    fetch('/x9/dash-api.json').then((r) => r.json());
+
+    // 2. LL-HLS blocking playlist reload polling (_HLS_msn / _HLS_part / _HLS_skip -> 1 card, preserving signature '==')
+    fetch('/x9/ll.m3u8?sig=abc==');
+    fetch('/x9/ll.m3u8?sig=abc==&_HLS_msn=100&_HLS_part=0');
+    fetch('/x9/ll.m3u8?sig=abc==&_HLS_msn=100&_HLS_part=1');
+    fetch('/x9/ll.m3u8?sig=abc==&_HLS_msn=101&_HLS_part=0&_HLS_skip=YES');
+
+    // 3. Module 33: HTTP 206 Partial Content + Content-Range + application/octet-stream (MP4 magic bytes)
+    fetch('/x9/range206', { headers: { Range: 'bytes=0-65535' } });
+
+    // Extra subtitle formats (.ass and timedtext fmt=json3)
+    fetch('/x9/subs.ass');
+    fetch('/x9/api/timedtext?lang=en&fmt=json3');
+
+    // 4. Module 28: disguised image/png HLS playlist + spoofed PNG-header MPEG-TS segments
+    fetch('/x9/disguised.png');
+    [1, 2, 3].forEach((i) => fetch(`/x9/spoof/p${i}.jpg`));
+
+    // 5. Module 29: outbound Worker.prototype.postMessage
+    try {
+      const wUrl = URL.createObjectURL(new Blob(['self.onmessage = () => {};'], { type: 'application/javascript' }));
+      const w = new Worker(wUrl);
+      w.postMessage({ cmd: 'load', url: mk('http://', H, '/media/to-worker', '.m3u8') });
+    } catch (e) {}
+
+    // 6. Module 34: HTTP 302 redirect chain
+    fetch('/x9/redir-start');
+
+    // 7. Module 31: CacheStorage entry (added to CacheStorage without a network request to cached.mp4)
+    if (window.caches && caches.open) {
+      caches.open('vle-test-cache').then((c) => c.put(new Request(mk('http://', H, '/x9/cached', '.mp4')), new Response(''))).catch(() => {});
+    }
+
+    // 8. Module 30: Closed Shadow DOM containing a <video> and a PeerTube/Vimeo embed
+    const host = document.getElementById('closedHost');
+    const sr = host.attachShadow({ mode: 'closed' });
+    const v = document.createElement('video');
+    v.setAttribute('src', mk('http://', H, '/media/closed-shadow', '.mp4'));
+    sr.appendChild(v);
+
+    // 9. ABR multi-rendition switch sharing the same filename pattern (480p -> 1080p)
+    [1, 2, 3].forEach((i) => fetch(`/x9/abr/seg_480_${i}.m4s`));
+    setTimeout(() => { [4, 5, 6].forEach((i) => fetch(`/x9/abr/seg_1080_${i}.m4s`)); }, 500);
+  </script>
+</body>
+</html>

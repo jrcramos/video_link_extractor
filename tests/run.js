@@ -6,7 +6,7 @@
 //   - no script error in the extension's worker / popup, and none more in the pages than before
 // Run: node tests/run.js            (needs: git, Node 18+, Playwright's Chromium or VLE_CHROME=<chrome.exe>)
 'use strict';
-const { spawn, execSync } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -166,7 +166,7 @@ function compareLinks(label, oldList, newList) {
   ok(same === oldList.length, `${label}: ${same}/${oldList.length} old links identical`);
   added.forEach((e) => {
     const src = e.addon && e.addon.source;
-    if (!X3_SOURCES.has(src) && !(e.addon && e.addon.x7)) fail(`${label}: new link not from modules 12-26: ${e.url} (${src})`);
+    if (!X3_SOURCES.has(src) && !(e.addon && (e.addon.x7 || e.addon.x9))) fail(`${label}: new link not from modules 12-34: ${e.url} (${src})`);
   });
   return added;
 }
@@ -275,7 +275,10 @@ async function main() {
   let tmpOld = null;
   if (!oldDir) {
     tmpOld = fs.mkdtempSync(path.join(os.tmpdir(), 'vle-old-'));
-    execSync(`git archive HEAD | tar -x -C "${tmpOld.replace(/\\/g, '/')}"`, { cwd: ROOT, shell: 'bash' });
+    const tarFile = path.join(tmpOld, '.vle-head.tar');
+    execFileSync('git', ['archive', '--format=tar', '--output', tarFile, 'HEAD'], { cwd: ROOT });
+    execFileSync('tar', ['-xf', tarFile, '-C', tmpOld]);
+    try { fs.unlinkSync(tarFile); } catch (e) {}
     oldDir = tmpOld;
   }
   const server = await start(PORT);

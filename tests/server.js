@@ -121,6 +121,34 @@ function handler(req, res) {
   }
   if (p.startsWith('/fix/piece/')) return send(res, 200, 'application/octet-stream', Buffer.alloc(2000, 7));
   if (p === '/fix/api/play') return send(res, 200, 'application/json', '{"ok":1}');
+  // tests/x9.js (add-on modules 27-34)
+  if (p === '/x9/ll.m3u8') return send(res, 200, 'application/vnd.apple.mpegurl', `#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-PART-INF:PART-TARGET=0.5\n#EXTINF:2,\nhttp://${host}/x9/ll_1.m4s\n`);
+  if (p === '/x9/disguised.png') return send(res, 200, 'image/png', `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://${host}/x9/d/s1.ts\n#EXT-X-ENDLIST\n`);
+  if (/^\/x9\/spoof\/p\d+\.jpg$/.test(p)) {
+    const pngHead = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const ts = Buffer.alloc(188 * 3, 0);
+    ts[0] = 0x47; ts[188] = 0x47; ts[376] = 0x47;
+    return send(res, 200, 'image/jpeg', Buffer.concat([pngHead, ts]));
+  }
+  if (p === '/x9/range206') {
+    const total = 200000;
+    const body = Buffer.concat([MP4, Buffer.alloc(Math.max(0, 65536 - MP4.length))]);
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const s = range ? +range[1] : 0;
+    const e = range && range[2] ? Math.min(+range[2], body.length - 1) : 65535;
+    return send(res, 206, 'application/octet-stream', body.slice(s, e + 1), { 'Content-Range': `bytes ${s}-${e}/${total}` });
+  }
+  if (p === '/x9/media-bin') return send(res, 200, 'application/octet-stream', MP4);
+  if (p === '/x9/redir-start') return send(res, 302, 'text/plain', '', { Location: `http://${host}/media/redir-target.mp4` });
+  if (p === '/x9/subs.ass') return send(res, 200, 'text/x-ssa', '[Script Info]\nTitle: Test\n');
+  if (p === '/x9/api/timedtext') return send(res, 200, 'application/json', '{"events":[]}');
+  if (p === '/x9/dash-api.json') {
+    const mpd = `<?xml version="1.0"?><MPD type="static" mediaPresentationDuration="PT12S"><Period><AdaptationSet mimeType="video/mp4"><Representation id="v1" width="1280" height="720" bandwidth="2000000"><BaseURL>http://${host}/x9/memdash-video?id=1</BaseURL></Representation></AdaptationSet><AdaptationSet mimeType="audio/mp4"><Representation id="a1" bandwidth="128000"><BaseURL>http://${host}/x9/memdash-audio?id=1</BaseURL></Representation></AdaptationSet></Period></MPD>`;
+    return send(res, 200, 'application/json', JSON.stringify({ data: { video_dash_manifest: mpd } }));
+  }
+  if (/^\/x9\/abr\/seg_\d+_\d+\.m4s$/.test(p)) return send(res, 200, 'video/iso.segment', Buffer.alloc(1024, 1));
+  if (p === '/x9/preloaded.mp4') return send(res, 200, 'video/mp4', MP4);
+  if (p === '/x9/cached.mp4') return send(res, 200, 'video/mp4', MP4);
   if (p.endsWith('.jpg')) return send(res, 200, 'image/jpeg', Buffer.alloc(10));
   // Icecast-style radio: never ends, station in icy- headers
   if (p === '/radio/stream' || p === '/radio/ogg' || p === '/radio/station.mp3' || p === '/radio/station.ogg' || p === '/radio/asx-stream.mp3') {

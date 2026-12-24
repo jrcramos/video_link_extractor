@@ -1,4 +1,4 @@
-# Video Link Extractor Pro (v7.1)
+# Video Link Extractor Pro (v7.2)
 
 A browser extension for **Chromium-based browsers** (Chrome, Edge, Brave, Opera, Vivaldi, ...) that finds the video and audio links a page uses, shows them in its popup, and lets you play, copy, export or download them.
 
@@ -119,7 +119,7 @@ The **⚙** button next to the sort selector. Kept in this browser (`chrome.stor
 | **Players** | JW Player and video.js playlists, including items not loaded yet; streams a player builds itself (Media Source Extensions) traced back to their pieces; whole files played from memory (`blob:`, Web Audio) traced back to their address. |
 | **Manifests** | Qualities, audio / subtitle tracks, length, codecs, HDR, ads, low latency and steering of HLS, DASH, Smooth Streaming and HDS; `.pls` / `.asx` / `.xspf` playlists, Icecast / SHOUTcast radio, RSS / Atom podcast feeds. |
 
-Formats: HLS (`.m3u8`, also served as `application/mpegurl` or `application/octet-stream-m3u8`), DASH (`.mpd`), Smooth Streaming, HDS; video `.mp4 .webm .mkv .mov .avi .flv .m4v .ogv .wmv .3gp .mpg .mpeg .asf`; audio `.mp3 .aac .flac .wav .ogg .opus .m4a .wma .weba`, and `application/ogg`; subtitles `.vtt .srt .ttml`.
+Formats: HLS (`.m3u8`, also served as `application/mpegurl` or `application/octet-stream-m3u8`), DASH (`.mpd`), Smooth Streaming, HDS; video `.mp4 .webm .mkv .mov .avi .flv .m4v .ogv .wmv .3gp .mpg .mpeg .asf`; audio `.mp3 .aac .flac .wav .ogg .opus .m4a .wma .weba`, and `application/ogg`; subtitles `.vtt .srt .ttml .ass .ssa .sbv .scc`.
 
 **What no extension can find:** videos the site does not send to your browser, such as locked posts of accounts you have not paid for. The server sends only a preview there, so there is no link to find.
 
@@ -168,22 +168,48 @@ The original detection lives in `background.js`, `content.js`, `inject.js` and `
 | `addon6-*.js`, `download.html`, `download.js` | ⬇ Download and its tab |
 | `addon7-*.js` | the whole file of byte-range pieces, more formats and types, playlists made in memory, your patterns to list / hide (modules 23-26) |
 | `addon8-*.js`, `panel.html`, `panel.js` | the 📌 side panel: one `popup.html?tab=<id>` view per tab |
+| `addon9-*.js` | decrypted JS configs & in-memory DASH, disguised magic-byte media/segments, outbound Worker messages, Closed Shadow DOM / Blob / Audio / modern player APIs, PerformanceResourceTiming & CacheStorage recovery, `<noscript>` / HTML-entity / JSON-LD / lazy-embed markup, HTTP 206 magic-byte sniffing & extra subtitles, HTTP redirect chains & Cloudflare/Mux/PeerTube/Vidyard resolvers (modules 27-34) |
 | `player*.js`, `player.html` | the player tab |
 | `i18n.js`, `locales/` | the languages: `locales/keys.js` holds the English texts, each `locales/<code>.js` the same texts in the same order. New texts go at the end of all of them. With English, `i18n.js` does nothing. |
 
 ### Tests
-The `tests` folder is not part of the extension. The browser tests use Playwright's Chromium (`VLE_CHROME=<chrome.exe>` for another one) and a local test server on port 8765 (`VLE_PORT=<port>` if that one is taken).
+The `tests` folder is not part of the extension.
 
-- `node tests/unit.js`: the manifest / playlist readers, your patterns, and that every language file lines up with `locales/keys.js`.
+**Prerequisites:**
+- **Node.js 18+** and **git** (plus `tar`, built into Windows 10/11, macOS and Linux, used by `run.js`, `perf.js` and `sites.js` to compare against `git HEAD`).
+- **Chromium:** Playwright's Chromium (`npx playwright install chromium`), or set `VLE_CHROME` to an existing Chrome / Edge binary.
+- **ffmpeg / ffprobe** on `PATH` (only needed for `tests/x6.js`).
+- Local test pages bind port `8765` by default; set `VLE_PORT` (e.g. `18765`) if port `8765` is busy or reserved on Windows.
+
+**Quick start:**
+```powershell
+# Windows PowerShell
+node tests/unit.js
+$env:VLE_PORT='18765'; node tests/run.js
+$env:VLE_PORT='18765'; node tests/x9.js
+$env:VLE_PORT='18765'; node tests/sites.js --embeds
+```
+```bash
+# macOS / Linux / Git Bash
+node tests/unit.js
+VLE_PORT=18765 node tests/run.js
+VLE_PORT=18765 node tests/x9.js
+VLE_PORT=18765 node tests/sites.js --embeds
+```
+
+**Suites:**
+- `node tests/unit.js`: the manifest / playlist readers, `addon9` helpers, your patterns, and that every language file lines up with `locales/keys.js` (no browser needed).
 - `node tests/run.js`: the committed version (`git HEAD`, or `VLE_OLD=<folder>`) against this folder on `tests/pages`: every old link stored with identical fields, every old card shown the same, every old JSON field kept, the add-on modules find what the pages hold, no script errors.
 - `node tests/perf.js`: the same page work timed with the old and new version.
 - `node tests/x5.js`: Deep scan, waiting players, ✓ Copied, Remember copies.
 - `node tests/x7.js`: modules 23-26: 📦 whole files, the extra formats and types, 📝 playlists made in memory (`blob:`, `data:`, an API answer; a copy of a web playlist not listed twice), 🎯 your patterns and 🙈 hidden links.
 - `node tests/x8.js`: ⭐ Best only with files fetched in pieces, and the 📌 side panel (Chrome's real one): following the tabs, kept ticks, a narrow panel, the toolbar icon setting.
+- `node tests/x9.js`: modules 27-34: decrypted configs & in-memory DASH, LL-HLS deduplication, HTTP 206 magic-byte sniffing & `.ass`/`fmt=json3` subtitles, disguised HLS/MPEG-TS segments, outbound `Worker.postMessage`, HTTP redirect chain panel (`↪ Redirected`), `PerformanceResourceTiming` & `CacheStorage` recovery, `<noscript>` / HTML-entity / JSON-LD / Closed Shadow DOM, ABR rendition splitting, and extra embed resolvers.
+- `node tests/exclude.js`: 🚫 Don't scan this site / excluded host matching across worker restarts.
 - `node tests/fixes.js`: things that once went wrong: answers the page streams are not kept in memory, nothing is lost when Chrome stops the idle worker, media that comes late over a WebSocket, padded playlists in an API answer.
 - `node tests/x6.js`: ⬇ Download on real streams made with ffmpeg (TS + AES-128, fMP4 with separate audio, byte ranges, DASH, a token header, 🧩 pieces, live, DRM refused), checked with ffprobe.
 - `node tests/i18n.js`: the popup, player and download tab in every language, with every copied text identical to English.
-- `node tests/sites.js [url ...]`: real sites (needs the internet), old against new.
+- `node tests/sites.js [url ...]`: real sites (needs the internet), old against new. Pass `--embeds` to run only the live 🔍 Resolve embed checks (`tests/pages/embeds.html`), or pass one or more URLs to test specific pages.
 
 ### Updating hls.js
 `hls.min.js` (hls.js **1.7.4**) plays HLS in the popup and the player tab. It does not update itself:

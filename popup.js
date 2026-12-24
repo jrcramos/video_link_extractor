@@ -81,6 +81,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const X6 = window.__VLE_X6_POPUP__ || null;
   // Add-on (addon7-popup.js): your own patterns in ⚙ Settings (links to list, links to hide)
   const X7 = window.__VLE_X7_POPUP__ || null;
+  // Add-on modules 27-34 (addon9-popup.js): badges, redirect original URL, extra embed resolvers
+  const X9 = window.__VLE_X9_POPUP__ || null;
 
   // "⭐ Best only" switch, remembered between popups (off by default)
   function initBestOnly() {
@@ -276,6 +278,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       const parsed = new URL(u);
+      if (parsed.search && /(?:^|[?&])_HLS_(?:msn|part|skip)(?:=|&|$)/.test(parsed.search)) {
+        const kept = parsed.search.slice(1).split('&').filter(kv => !/^_HLS_(?:msn|part|skip)(?:=|$)/.test(kv));
+        parsed.search = kept.length ? '?' + kept.join('&') : '';
+      }
       const sliceParams = [
         'range', 'rn', 'sq', 'segment', 'seg', 'chunk', 'slice', 
         'part', 'frag', 'fragment', 'rbuf', 'alr', 'keepalive', 
@@ -729,6 +735,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     // Add-on (module 8): a sound the page's audio player decoded / played from memory, at an address that does not say what it is
     if (addon && addon.mediaKind === 'audio') return { category: 'audio', label: 'Audio', tagClass: 'tag-audio', isAudio: true, icon: '🎵' };
+    if (addon && addon.mediaKind === 'subtitle') return { category: 'subtitle', label: 'Subtitle', tagClass: 'tag-subtitle', isSubtitle: true, icon: '💬' };
     return { category: 'video', label: 'Video', tagClass: 'tag-video', isVideo: true, icon: '🎥' };
   }
 
@@ -928,7 +935,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Real file type of a link for the Save file name: the extension in the URL path, else the mime= parameter
   // (YouTube-style links). '' when the URL does not say.
-  const SAVE_EXTS = /^(?:m3u8|mpd|m3u|mp4|webm|mkv|mov|avi|flv|m4v|ogv|wmv|3gp|f4v|mp3|aac|flac|wav|ogg|opus|m4a|vtt|srt|ttml|dfxp|sub)$/;
+  const SAVE_EXTS = /^(?:m3u8|mpd|m3u|mp4|webm|mkv|mov|avi|flv|m4v|ogv|wmv|3gp|f4v|mp3|aac|flac|wav|ogg|opus|m4a|vtt|srt|ttml|dfxp|sub|ass|ssa|sbv|scc|json3)$/;
   function urlMediaExt(url) {
     try {
       const parsed = new URL(url);
@@ -1583,6 +1590,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const variantsBox = document.createElement('div');
     variantsBox.className = 'variants-box';
     let x3card = null; // add-on modules 12-22 (addon3-popup.js): their badges and panels on this card
+    let x9card = null; // add-on modules 27-34 (addon9-popup.js): their badges, redirects and extra resolvers
 
     const fillTags = () => {
       const cur = latest();
@@ -1675,6 +1683,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const addonBadge = buildAddonBadge(cur);
       if (addonBadge) tagRow.appendChild(addonBadge);
       if (x3card) { try { x3card.tags(tagRow, cur); } catch (e) {} }
+      if (x9card) { try { x9card.tags(tagRow, cur); } catch (e) {} }
 
       if (cur && cur.isMobile) {
         const mobileBadge = document.createElement('span');
@@ -2092,12 +2101,18 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {
       x3card = null;
     }
+    try {
+      x9card = X9 ? X9.card({ url, latest, refererOf, typeInfo, actionsBar }) : null;
+    } catch (e) {
+      x9card = null;
+    }
 
     showThumb();
     showTitle();
     fillTags();
     showVariants();
     if (x3card) { try { x3card.panels(); } catch (e) {} }
+    if (x9card) { try { x9card.panels(); } catch (e) {} }
 
     // false = the link changed kind (e.g. it is now a grouped stream) and the card must be rebuilt; a card with a
     // running preview is only patched
@@ -2114,6 +2129,7 @@ document.addEventListener('DOMContentLoaded', () => {
       fillTags();
       showVariants();
       if (x3card) { try { x3card.panels(); } catch (e) {} }
+      if (x9card) { try { x9card.panels(); } catch (e) {} }
       return true;
     };
     const destroy = () => {
@@ -2563,6 +2579,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (X7) {
     try { X7.init({ refresh: () => { if (rawLinks) renderLinks(rawLinks); } }); } catch (e) {}
+  }
+  if (X9) {
+    try { X9.init({ relayout: scheduleRelayout, tabId: () => currentTabId, links: () => currentLinks, getVideoName, triggerCopied, ytdlpCommand }); } catch (e) {}
   }
   requestLinks();
 });

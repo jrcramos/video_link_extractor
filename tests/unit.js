@@ -278,4 +278,36 @@ test('module 25: a playlist made in memory', () => {
   assert.equal(W.readPlaylist('not a playlist', '', ''), null);
 });
 
+// ---- add-on modules 27-34 (addon9-worker.js pure helpers)
+const x9 = (() => {
+  const on = { addListener() {} };
+  const ctx = {
+    URL, console, setTimeout, clearTimeout,
+    chrome: {
+      webRequest: { onHeadersReceived: on, onBeforeSendHeaders: on, onBeforeRedirect: on, onCompleted: on, onErrorOccurred: on },
+      runtime: { onMessage: on }, tabs: { onRemoved: on }
+    },
+    addLinkToTab() {}, normalizeUrl: (u) => u, IN_INCOGNITO: false
+  };
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'addon9-worker.js'), 'utf8'), ctx, { filename: 'addon9-worker.js' });
+  return ctx.__VLE_X9_WORKER__;
+})();
+
+test('modules 28/32/33: binary magic-byte sniffing & HTML entity decoding', () => {
+  const mp4 = new Uint8Array([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0]);
+  assert.deepEqual({ ...x9.detectMagic(mp4) }, { kind: 'mp4', mediaKind: 'video' });
+  const m4a = new Uint8Array([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20, 0, 0, 0, 0]);
+  assert.deepEqual({ ...x9.detectMagic(m4a) }, { kind: 'mp4', mediaKind: 'audio' });
+  const webm = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual({ ...x9.detectMagic(webm) }, { kind: 'webm', mediaKind: 'video' });
+  const spoofedTs = new Uint8Array(8 + 188 * 3);
+  spoofedTs.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  spoofedTs[8] = 0x47; spoofedTs[8 + 188] = 0x47; spoofedTs[8 + 376] = 0x47;
+  assert.deepEqual({ ...x9.detectMagic(spoofedTs) }, { kind: 'ts', isSegment: true, offset: 8 });
+  assert.equal(x9.detectMagic(new Uint8Array(64)), null);
+  assert.equal(x9.decodeEntities('http:&#x2F;&#x2F;example.test&#47;a.mp4?x=1&amp;y=2'), 'http://example.test/a.mp4?x=1&y=2');
+});
+
 console.log(process.exitCode ? 'unit tests FAILED' : `unit tests passed: ${passed}`);
