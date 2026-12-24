@@ -35,8 +35,28 @@
   const isLocal = (u) => typeof u === 'string' && /^(?:blob|data):/i.test(u);
   const PLAYLIST_URL = /\.m3u8?(?:[?#]|$)/i;
 
-  const isPlaylist = (text) => typeof text === 'string' && text.length > 20 && text.length <= MAX_TEXT &&
-    text.slice(0, 64).replace(/^﻿/, '').trimStart().startsWith('#EXTM3U');
+  const startsPlaylist = (text) => text.slice(0, 64).replace(/^﻿/, '').trimStart().startsWith('#EXTM3U');
+  const isPlaylist = (text) => typeof text === 'string' && text.length > 20 && text.length <= MAX_TEXT && startsPlaylist(text);
+  // The text of a copy of an answer, or '' as soon as it cannot be a playlist. Its first bytes tell: a video the page
+  // made in memory is not read any further.
+  async function playlistText(copy) {
+    const body = copy.body;
+    if (!body || typeof body.getReader !== 'function' || typeof TextDecoderOf !== 'function') return copy.text();
+    const reader = body.getReader();
+    const decoder = new TextDecoderOf();
+    let text = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      for (const part of text.length < 64 ? [value.subarray(0, 1024), value.subarray(1024)] : [value]) {
+        text += decoder.decode(part, { stream: true });
+        if (text.length > MAX_TEXT || (text.length >= 64 && !startsPlaylist(text))) {
+          reader.cancel().catch(() => {});
+          return '';
+        }
+      }
+    }
+  }
   const hash = (s) => {
     let h = 0x811c9dc5;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
@@ -121,15 +141,14 @@
             try {
               if (!res || !res.ok && res.status !== 0) return;
               const type = String((res.headers && res.headers.get('content-type')) || '').toLowerCase();
-              const size = Number(res.headers && res.headers.get('content-length')) || 0;
               if (isLocal(url)) {
-                if (size > MAX_TEXT * 3) return; // a file made in memory (a whole video), too large for a playlist: not read as text
-                res.clone().text().then((t) => report(t, /^data:/i.test(url) ? 'data' : 'blob', ''), () => {});
+                playlistText(res.clone()).then((t) => report(t, /^data:/i.test(url) ? 'data' : 'blob', ''), () => {});
                 return;
               }
               // (by the answer's own address: the page may have asked for a relative one)
               const at = res.url || url;
               if (!isWeb(at)) return;
+              const size = Number(res.headers && res.headers.get('content-length')) || 0;
               if (PLAYLIST_URL.test(at) || type.indexOf('mpegurl') !== -1 ||
                   (/^text\/plain/.test(type) && size > 0 && size <= MAX_TEXT)) {
                 res.clone().text().then(webPlaylist, () => {});

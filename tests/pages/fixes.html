@@ -33,11 +33,10 @@
 
     fetch('/fix/events-done').then((r) => r.text());      // server events that end, one naming a video
     fetch('/fix/playlists.json').then((r) => r.json());   // playlists after a blank line / a byte order mark
-    // files the page made in memory and reads back: a whole video, and a playlist
-    window.memory = {};
-    const reread = (name, blob) => { const u = URL.createObjectURL(blob); window.memory[name] = new URL(u).pathname; fetch(u).then((r) => r.arrayBuffer()); };
-    reread('video', new Blob(Array(8).fill(new Uint8Array(1048576)), { type: 'video/mp4' }));
-    reread('playlist', new Blob([`#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n${location.origin}/fix/inmemory/s1.ts\n#EXT-X-ENDLIST\n`]));
+    // playlists the page made in memory and reads back (the second one labelled as a video)
+    const playlist = (name) => `#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n${location.origin}/fix/${name}/s1.ts\n#EXT-X-ENDLIST\n`;
+    fetch(URL.createObjectURL(new Blob([playlist('inmemory')]))).then((r) => r.text());
+    fetch(`data:video/mp4;base64,${btoa(playlist('mislabelled'))}`).then((r) => r.text());
     const ws = new WebSocket(`ws://${location.host}/ws-late`); // 12 text messages, then FLV
     ws.onmessage = () => {};
 
